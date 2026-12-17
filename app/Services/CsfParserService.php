@@ -26,7 +26,7 @@ class CsfParserService
             '622' => '622 - Actividades Agrícolas, Ganaderas, Silvícolas y Pesqueras',
             '623' => '623 - Opcional para Grupos de Sociedades',
             '624' => '624 - Coordinados',
-            '625' => '625 - Régimen de las Actividades Empresariales con ingresos a través de Plataformas Tecnológicas',
+            '625' => '625 - Actividades Empresariales con ingresos a través de Plataformas Tecnológicas',
             '626' => '626 - Régimen Simplificado de Confianza',
         ];
     }
@@ -67,12 +67,18 @@ class CsfParserService
         // Código Postal
         $postalCode = $this->match('/C[oó]digo\s*Postal\s*:?\s*(\d{5})\b/iu', $text);
 
-        // Primer régimen detectado en la tabla Regímenes -> convertido a clave SAT (ej. 626, 612, 611)
-        $rawRegime = $this->match(
-            '/Reg[ií]menes\s*:?\s*R[eé]gimen\s*Fecha\s*Inicio\s*Fecha\s*Fin\s+(.+?)\s+\d{2}\/\d{2}\/\d{4}/iu',
-            $text
-        );
-        $taxRegimeCode = $this->mapRegimeToSatCode($rawRegime);
+        // Extraer TODOS los regímenes activos de la tabla Regímenes
+        $detectedRegimes = $this->extractActiveRegimes($text);
+
+        // Priorizar un régimen facturable sobre 605 (Sueldos y Salarios) y 616 (Sin obligaciones)
+        $preferredRegime = null;
+        foreach ($detectedRegimes as $code) {
+            if (!in_array($code, ['605', '616'], true)) {
+                $preferredRegime = $code;
+                break;
+            }
+        }
+        $taxRegimeCode = $preferredRegime ?? ($detectedRegimes[0] ?? null);
 
         // Domicilio Fiscal
         $tipoVialidad = $this->match('/Tipo\s*de\s*Vialidad\s*:?\s*(.+?)\s*(?=Nombre\s*de\s*Vialidad)/iu', $text);
@@ -106,9 +112,39 @@ class CsfParserService
             'is_padron_active' => $padronStatus === 'ACTIVO',
             'legal_name' => $legalName,
             'tax_regime' => $taxRegimeCode,
+            'detected_regimes' => $detectedRegimes,
             'postal_code' => $postalCode,
             'fiscal_address' => !empty($addressParts) ? implode(', ', $addressParts) : null,
         ];
+    }
+
+    private function extractActiveRegimes(string $text): array
+    {
+        $block = $this->match(
+            '/Reg[ií]menes\s*:?\s*R[eé]gimen\s*Fecha\s*Inicio\s*Fecha\s*Fin\s*(.+?)(?=Obligaciones\s*:|Sus\s*datos\s*personales|$)/iu',
+            $text
+        );
+
+        if (!$block) {
+            return [];
+        }
+
+        $codes = [];
+        if (preg_match_all('/([^\d]+?)\s+(\d{2}\/\d{2}\/\d{4})(?:\s+(\d{2}\/\d{2}\/\d{4}))?/u', $block, $matches, PREG_SET_ORDER)) {
+            foreach ($matches as $row) {
+                // Si tiene Fecha Fin, el régimen ya no está vigente
+                if (!empty($row[3])) {
+                    continue;
+                }
+
+                $code = $this->mapRegimeToSatCode(trim($row[1]));
+                if ($code && !in_array($code, $codes, true)) {
+                    $codes[] = $code;
+                }
+            }
+        }
+
+        return $codes;
     }
 
     private function mapRegimeToSatCode(?string $rawRegime): ?string
