@@ -57,4 +57,7 @@ Route::middleware(['auth', 'active.account', 'role:Admin Empresa'])
         Route::patch('/sucursales/{branch}/toggle', [BranchController::class, 'toggleStatus'])->name('branches.toggle');
     });
 
+Route::get('/auth/google/redirect', [GoogleAuthController::class, 'redirect'])->name('auth.google.redirect');
+Route::get('/auth/google/callback', [GoogleAuthController::class, 'callback'])->name('auth.google.callback');    
+
 require __DIR__.'/auth.php';
