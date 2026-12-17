@@ -6,30 +6,56 @@ use Smalot\PdfParser\Parser;
 
 class CsfParserService
 {
+    public static function satTaxRegimes(): array
+    {
+        return [
+            '601' => '601 - General de Ley Personas Morales',
+            '603' => '603 - Personas Morales con Fines no Lucrativos',
+            '605' => '605 - Sueldos y Salarios e Ingresos Asimilados a Salarios',
+            '606' => '606 - Arrendamiento',
+            '607' => '607 - Régimen de Enajenación o Adquisición de Bienes',
+            '608' => '608 - Demás ingresos',
+            '610' => '610 - Residentes en el Extranjero sin Establecimiento Permanente en México',
+            '611' => '611 - Ingresos por Dividendos (socios y accionistas)',
+            '612' => '612 - Personas Físicas con Actividades Empresariales y Profesionales',
+            '614' => '614 - Ingresos por intereses',
+            '615' => '615 - Régimen de los ingresos por obtención de premios',
+            '616' => '616 - Sin obligaciones fiscales',
+            '620' => '620 - Sociedades Cooperativas de Producción que optan por diferir sus ingresos',
+            '621' => '621 - Incorporación Fiscal',
+            '622' => '622 - Actividades Agrícolas, Ganaderas, Silvícolas y Pesqueras',
+            '623' => '623 - Opcional para Grupos de Sociedades',
+            '624' => '624 - Coordinados',
+            '625' => '625 - Régimen de las Actividades Empresariales con ingresos a través de Plataformas Tecnológicas',
+            '626' => '626 - Régimen Simplificado de Confianza',
+        ];
+    }
+
     public function parse(string $filePath): array
     {
         $parser = new Parser();
         $pdf = $parser->parseFile($filePath);
         $rawText = $pdf->getText();
 
-        // Normalizar saltos de línea, tabulaciones y espacios múltiples
         $text = trim(preg_replace('/\s+/u', ' ', $rawText));
 
         $rfc = $this->match('/\bRFC\s*:?\s*([A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3})\b/iu', $text);
         $idCif = $this->match('/\bidCIF\s*:?\s*(\d{8,15})\b/iu', $text);
 
-        // Persona Moral: Denominación / Razón Social y Régimen Capital
+        // Estatus en el padrón (ACTIVO, SUSPENDIDO, CANCELADO, etc.)
+        $padronStatus = $this->match(
+            '/Estatus\s*en\s*el\s*padr[oó]n\s*:?\s*([A-ZÁÉÍÓÚÑ\s]+?)\s*(?=Fecha\s*de\s*[uú]ltimo|Datos\s*del\s*domicilio)/iu',
+            $text
+        );
+        $padronStatus = $padronStatus ? strtoupper(trim($padronStatus)) : null;
+
+        // Persona Moral
         $legalName = $this->match(
             '/Denominaci[oó]n\s*\/\s*Raz[oó]n\s*Social\s*:?\s*(.+?)\s*(?=R[eé]gimen\s*Capital|Nombre\s*Comercial|Fecha\s*inicio)/iu',
             $text
         );
 
-        $capitalRegime = $this->match(
-            '/R[eé]gimen\s*Capital\s*:?\s*(.+?)\s*(?=Nombre\s*Comercial|Fecha\s*inicio|Estatus\s*en\s*el\s*padr[oó]n)/iu',
-            $text
-        );
-
-        // Persona Física (si no encontró Denominación/Razón Social)
+        // Persona Física
         if (!$legalName) {
             $nombre = $this->match('/Nombre\s*\(s\)\s*:?\s*(.+?)\s*(?=Primer\s*Apellido)/iu', $text);
             $ap1 = $this->match('/Primer\s*Apellido\s*:?\s*(.+?)\s*(?=Segundo\s*Apellido)/iu', $text);
@@ -41,11 +67,12 @@ class CsfParserService
         // Código Postal
         $postalCode = $this->match('/C[oó]digo\s*Postal\s*:?\s*(\d{5})\b/iu', $text);
 
-        // Régimen Fiscal (primera fila de la tabla Regímenes)
-        $taxRegime = $this->match(
+        // Primer régimen detectado en la tabla Regímenes -> convertido a clave SAT (ej. 626, 612, 611)
+        $rawRegime = $this->match(
             '/Reg[ií]menes\s*:?\s*R[eé]gimen\s*Fecha\s*Inicio\s*Fecha\s*Fin\s+(.+?)\s+\d{2}\/\d{2}\/\d{4}/iu',
             $text
         );
+        $taxRegimeCode = $this->mapRegimeToSatCode($rawRegime);
 
         // Domicilio Fiscal
         $tipoVialidad = $this->match('/Tipo\s*de\s*Vialidad\s*:?\s*(.+?)\s*(?=Nombre\s*de\s*Vialidad)/iu', $text);
@@ -75,12 +102,40 @@ class CsfParserService
         return [
             'rfc' => $rfc ? strtoupper($rfc) : null,
             'id_cif' => $idCif,
+            'padron_status' => $padronStatus,
+            'is_padron_active' => $padronStatus === 'ACTIVO',
             'legal_name' => $legalName,
-            'capital_regime' => $capitalRegime,
-            'tax_regime' => $taxRegime,
+            'tax_regime' => $taxRegimeCode,
             'postal_code' => $postalCode,
             'fiscal_address' => !empty($addressParts) ? implode(', ', $addressParts) : null,
         ];
+    }
+
+    private function mapRegimeToSatCode(?string $rawRegime): ?string
+    {
+        if (!$rawRegime) {
+            return null;
+        }
+
+        $normalized = $this->normalizeText($rawRegime);
+
+        foreach (self::satTaxRegimes() as $code => $label) {
+            $labelText = preg_replace('/^\d{3}\s*-\s*/', '', $label);
+            $normalizedLabel = $this->normalizeText($labelText);
+
+            if (str_contains($normalized, $normalizedLabel) || str_contains($normalizedLabel, $normalized)) {
+                return (string) $code;
+            }
+        }
+
+        return null;
+    }
+
+    private function normalizeText(string $value): string
+    {
+        $value = mb_strtolower($value, 'UTF-8');
+        $value = str_replace(['á', 'é', 'í', 'ó', 'ú', 'ñ'], ['a', 'e', 'i', 'o', 'u', 'n'], $value);
+        return preg_replace('/[^a-z0-9]/', '', $value);
     }
 
     private function match(string $pattern, string $text): ?string
