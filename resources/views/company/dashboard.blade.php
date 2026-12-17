@@ -1,0 +1,190 @@
+<x-app-layout>
+    <x-slot name="header">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+            <div>
+                <h2 class="font-semibold text-xl text-gray-800 leading-tight">
+                    {{ $company->name }}
+                </h2>
+                <p class="text-xs text-gray-500 mt-1">
+                    ID: <span class="font-mono">{{ $company->visual_id }}</span> · Plan: <span class="uppercase font-semibold">{{ $company->billing_plan }}</span> · Zona horaria: {{ $company->timezone }}
+                </p>
+            </div>
+            <div class="flex gap-2">
+                <a href="{{ route('company.branches.index') }}"
+                   class="px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-md hover:bg-indigo-700">
+                    Sucursales y GPS
+                </a>
+            </div>
+        </div>
+    </x-slot>
+
+    <div class="py-8">
+        <div class="max-w-5xl mx-auto sm:px-6 lg:px-8 space-y-6">
+            @if (session('status'))
+                <div class="p-4 bg-green-100 border border-green-200 text-green-800 rounded-lg text-sm">
+                    {{ session('status') }}
+                </div>
+            @endif
+
+            {{-- Tarjetas de Resumen --}}
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div class="bg-white p-5 rounded-xl border border-gray-200 shadow-sm">
+                    <p class="text-xs uppercase text-gray-500 font-semibold">Empleados Activos</p>
+                    <p class="text-2xl font-bold text-gray-900 mt-1">
+                        {{ $employeesCount }} <span class="text-sm font-normal text-gray-500">/ {{ $company->max_employees }} permitidos</span>
+                    </p>
+                </div>
+                <div class="bg-white p-5 rounded-xl border border-gray-200 shadow-sm">
+                    <p class="text-xs uppercase text-gray-500 font-semibold">Sucursales (Geocercas)</p>
+                    <p class="text-2xl font-bold text-gray-900 mt-1">{{ $branchesCount }}</p>
+                </div>
+                <div class="bg-white p-5 rounded-xl border border-gray-200 shadow-sm">
+                    <p class="text-xs uppercase text-gray-500 font-semibold">Facturación CFDI 4.0</p>
+                    <p class="text-sm font-semibold mt-2 {{ $company->rfc ? 'text-green-700' : 'text-amber-600' }}">
+                        {{ $company->rfc ? 'RFC registrado: ' . $company->rfc : 'Pendiente subir CSF' }}
+                    </p>
+                </div>
+            </div>
+
+            {{-- Datos Fiscales + Lector de CSF --}}
+            <div class="bg-white shadow-sm sm:rounded-xl border border-gray-200 overflow-hidden">
+                <div class="px-6 py-4 bg-gray-50 border-b border-gray-200 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h3 class="text-base font-semibold text-gray-800">Datos Fiscales para Facturación Mensual</h3>
+                        <p class="text-xs text-gray-500">Sube tu Constancia de Situación Fiscal (PDF del SAT) para autocompletar los campos.</p>
+                    </div>
+                </div>
+
+                <form method="POST" action="{{ route('company.fiscal.update') }}" enctype="multipart/form-data" class="p-6 space-y-5">
+                    @csrf
+                    @method('PUT')
+
+                    {{-- Carga de PDF --}}
+                    <div class="p-4 bg-indigo-50 border border-indigo-100 rounded-lg flex flex-wrap items-center justify-between gap-4">
+                        <div class="flex-1 min-w-[240px]">
+                            <label for="csf_pdf" class="block text-sm font-medium text-indigo-900">
+                                Constancia de Situación Fiscal (PDF)
+                            </label>
+                            <input id="csf_pdf" name="csf_pdf" type="file" accept="application/pdf"
+                                class="mt-1 block w-full text-sm text-gray-700 file:mr-4 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-indigo-600 file:text-white hover:file:bg-indigo-700">
+                        </div>
+                        <button type="button" id="btn-parse-csf"
+                            class="px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-md hover:bg-indigo-700">
+                            Extraer datos del PDF
+                        </button>
+                    </div>
+                    <p id="csf-feedback" class="text-xs hidden"></p>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <x-input-label for="rfc" value="RFC *" />
+                            <x-text-input id="rfc" name="rfc" type="text" class="mt-1 block w-full uppercase"
+                                :value="old('rfc', $company->rfc)" required />
+                            <x-input-error :messages="$errors->get('rfc')" class="mt-1" />
+                        </div>
+
+                        <div>
+                            <x-input-label for="id_cif" value="idCIF" />
+                            <x-text-input id="id_cif" name="id_cif" type="text" class="mt-1 block w-full"
+                                :value="old('id_cif', $company->id_cif)" />
+                        </div>
+
+                        <div class="md:col-span-2">
+                            <x-input-label for="legal_name" value="Denominación / Razón Social *" />
+                            <x-text-input id="legal_name" name="legal_name" type="text" class="mt-1 block w-full"
+                                :value="old('legal_name', $company->legal_name)" required />
+                            <x-input-error :messages="$errors->get('legal_name')" class="mt-1" />
+                        </div>
+
+                        <div>
+                            <x-input-label for="capital_regime" value="Régimen Capital" />
+                            <x-text-input id="capital_regime" name="capital_regime" type="text" class="mt-1 block w-full"
+                                :value="old('capital_regime', $company->capital_regime)" />
+                        </div>
+
+                        <div>
+                            <x-input-label for="tax_regime" value="Régimen Fiscal *" />
+                            <x-text-input id="tax_regime" name="tax_regime" type="text" class="mt-1 block w-full"
+                                :value="old('tax_regime', $company->tax_regime)" required />
+                            <x-input-error :messages="$errors->get('tax_regime')" class="mt-1" />
+                        </div>
+
+                        <div>
+                            <x-input-label for="postal_code" value="Código Postal Fiscal *" />
+                            <x-text-input id="postal_code" name="postal_code" type="text" class="mt-1 block w-full"
+                                :value="old('postal_code', $company->postal_code)" required />
+                            <x-input-error :messages="$errors->get('postal_code')" class="mt-1" />
+                        </div>
+
+                        <div>
+                            <x-input-label for="cfdi_use" value="Uso de CFDI *" />
+                            <select id="cfdi_use" name="cfdi_use" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm text-sm">
+                                <option value="G03" @selected(old('cfdi_use', $company->cfdi_use) === 'G03')>G03 - Gastos en general</option>
+                                <option value="G01" @selected(old('cfdi_use', $company->cfdi_use) === 'G01')>G01 - Adquisición de mercancías</option>
+                                <option value="S01" @selected(old('cfdi_use', $company->cfdi_use) === 'S01')>S01 - Sin efectos fiscales</option>
+                            </select>
+                        </div>
+
+                        <div class="md:col-span-2">
+                            <x-input-label for="fiscal_address" value="Domicilio Fiscal Completo *" />
+                            <textarea id="fiscal_address" name="fiscal_address" rows="2" required
+                                class="mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm text-sm">{{ old('fiscal_address', $company->fiscal_address) }}</textarea>
+                            <x-input-error :messages="$errors->get('fiscal_address')" class="mt-1" />
+                        </div>
+                    </div>
+
+                    <div class="flex justify-end">
+                        <x-primary-button>Guardar Datos Fiscales</x-primary-button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.getElementById('btn-parse-csf').addEventListener('click', async () => {
+            const fileInput = document.getElementById('csf_pdf');
+            const feedback = document.getElementById('csf-feedback');
+
+            if (!fileInput.files.length) {
+                feedback.textContent = 'Selecciona primero el archivo PDF de tu CSF.';
+                feedback.className = 'text-xs text-red-600';
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('csf_pdf', fileInput.files[0]);
+
+            feedback.textContent = 'Leyendo Constancia de Situación Fiscal...';
+            feedback.className = 'text-xs text-indigo-700';
+
+            try {
+                const res = await fetch('{{ route('company.fiscal.parse') }}', {
+                    method: 'POST',
+                    headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' },
+                    body: formData
+                });
+                const json = await res.json();
+
+                if (!res.ok || !json.ok) {
+                    throw new Error(json.message || 'Error al procesar el PDF.');
+                }
+
+                const d = json.data;
+                if (d.rfc) document.getElementById('rfc').value = d.rfc;
+                if (d.id_cif) document.getElementById('id_cif').value = d.id_cif;
+                if (d.legal_name) document.getElementById('legal_name').value = d.legal_name;
+                if (d.capital_regime) document.getElementById('capital_regime').value = d.capital_regime;
+                if (d.tax_regime) document.getElementById('tax_regime').value = d.tax_regime;
+                if (d.postal_code) document.getElementById('postal_code').value = d.postal_code;
+                if (d.fiscal_address) document.getElementById('fiscal_address').value = d.fiscal_address;
+
+                feedback.textContent = 'Datos extraídos correctamente. Verifica la información y haz clic en Guardar Datos Fiscales.';
+                feedback.className = 'text-xs text-green-700 font-medium';
+            } catch (err) {
+                feedback.textContent = err.message;
+                feedback.className = 'text-xs text-red-600';
+            }
+        });
+    </script>
+</x-app-layout>

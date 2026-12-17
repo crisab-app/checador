@@ -1,20 +1,60 @@
 <?php
 
+use App\Http\Controllers\Company\BranchController;
+use App\Http\Controllers\Company\DashboardController as CompanyDashboardController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\Superadmin\CompanyController;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\Auth\GoogleAuthController;
 
 Route::get('/', function () {
     return view('welcome');
 });
 
 Route::get('/dashboard', function () {
-    return view('dashboard');
-})->middleware(['auth', 'verified'])->name('dashboard');
+    $user = Auth::user();
 
-Route::middleware('auth')->group(function () {
+    if ($user->isSuperadmin()) {
+        return redirect()->route('superadmin.companies.index');
+    }
+
+    if ($user->hasRole('Admin Empresa')) {
+        return redirect()->route('company.dashboard');
+    }
+
+    return view('dashboard');
+})->middleware(['auth', 'active.account'])->name('dashboard');
+
+Route::middleware(['auth', 'active.account'])->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 });
+
+// Zona exclusiva Superadmin
+Route::middleware(['auth', 'active.account', 'role:Superadmin'])
+    ->prefix('superadmin')
+    ->name('superadmin.')
+    ->group(function () {
+        Route::get('/companies', [CompanyController::class, 'index'])->name('companies.index');
+        Route::get('/companies/create', [CompanyController::class, 'create'])->name('companies.create');
+        Route::post('/companies', [CompanyController::class, 'store'])->name('companies.store');
+        Route::patch('/companies/{company}/toggle', [CompanyController::class, 'toggleStatus'])->name('companies.toggle');
+    });
+
+// Zona exclusiva Administrador de Empresa
+Route::middleware(['auth', 'active.account', 'role:Admin Empresa'])
+    ->prefix('empresa')
+    ->name('company.')
+    ->group(function () {
+        Route::get('/panel', [CompanyDashboardController::class, 'index'])->name('dashboard');
+        Route::post('/fiscal/parse-csf', [CompanyDashboardController::class, 'parseCsf'])->name('fiscal.parse');
+        Route::put('/fiscal', [CompanyDashboardController::class, 'updateFiscal'])->name('fiscal.update');
+
+        Route::get('/sucursales', [BranchController::class, 'index'])->name('branches.index');
+        Route::post('/sucursales', [BranchController::class, 'store'])->name('branches.store');
+        Route::patch('/sucursales/{branch}/toggle', [BranchController::class, 'toggleStatus'])->name('branches.toggle');
+    });
 
 require __DIR__.'/auth.php';
