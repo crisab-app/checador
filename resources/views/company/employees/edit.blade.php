@@ -10,22 +10,32 @@
                     @csrf
                     @method('PUT')
 
-                    <div>
-                        <x-input-label for="name" value="Nombre completo *" />
-                        <x-text-input id="name" name="name" type="text" class="mt-1 block w-full" :value="old('name', $employee->name)" required />
-                        <x-input-error :messages="$errors->get('name')" class="mt-2" />
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div class="sm:col-span-2">
+                            <x-input-label for="name" value="Nombre completo *" />
+                            <x-text-input id="name" name="name" type="text" class="mt-1 block w-full" :value="old('name', $employee->name)" required />
+                            <x-input-error :messages="$errors->get('name')" class="mt-2" />
+                        </div>
+
+                        <div>
+                            <x-input-label for="employee_number" value="No. Empleado" />
+                            <x-text-input id="employee_number" name="employee_number" type="text" class="mt-1 block w-full" :value="old('employee_number', $employee->employee_number)" />
+                            <x-input-error :messages="$errors->get('employee_number')" class="mt-2" />
+                        </div>
                     </div>
 
-                    <div>
-                        <x-input-label for="email" value="Correo electrónico *" />
-                        <x-text-input id="email" name="email" type="email" class="mt-1 block w-full" :value="old('email', $employee->email)" required />
-                        <x-input-error :messages="$errors->get('email')" class="mt-2" />
-                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <x-input-label for="position" value="Puesto" />
+                            <x-text-input id="position" name="position" type="text" class="mt-1 block w-full" :value="old('position', $employee->position)" />
+                            <x-input-error :messages="$errors->get('position')" class="mt-2" />
+                        </div>
 
-                    <div>
-                        <x-input-label for="password" value="Nueva contraseña (opcional)" />
-                        <x-text-input id="password" name="password" type="password" class="mt-1 block w-full" placeholder="Déjalo vacío para conservar la actual" />
-                        <x-input-error :messages="$errors->get('password')" class="mt-2" />
+                        <div>
+                            <x-input-label for="pin" value="PIN de respaldo (4 dígitos)" />
+                            <x-text-input id="pin" name="pin" type="text" maxlength="10" class="mt-1 block w-full" :value="old('pin', $employee->pin)" />
+                            <x-input-error :messages="$errors->get('pin')" class="mt-2" />
+                        </div>
                     </div>
 
                     <div>
@@ -41,7 +51,23 @@
                         <x-input-error :messages="$errors->get('branch_id')" class="mt-2" />
                     </div>
 
-                    <div class="pt-2">
+                    @include('company.employees._face-capture', ['hasFace' => !empty($employee->face_descriptor)])
+
+                    <div class="border-t pt-4 space-y-4">
+                        <p class="text-xs text-gray-500 font-medium">Acceso opcional desde celular propio</p>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <x-input-label for="email" value="Correo electrónico (opcional)" />
+                                <x-text-input id="email" name="email" type="email" class="mt-1 block w-full" :value="old('email', $employee->email)" />
+                                <x-input-error :messages="$errors->get('email')" class="mt-2" />
+                            </div>
+                            <div>
+                                <x-input-label for="password" value="Nueva contraseña (opcional)" />
+                                <x-text-input id="password" name="password" type="password" class="mt-1 block w-full" placeholder="Vacío para conservar la actual" />
+                                <x-input-error :messages="$errors->get('password')" class="mt-2" />
+                            </div>
+                        </div>
+
                         <label class="inline-flex items-center gap-2 cursor-pointer">
                             <input type="checkbox" name="allow_remote_checkin" value="1" @checked(old('allow_remote_checkin', $employee->allow_remote_checkin))
                                 class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500">

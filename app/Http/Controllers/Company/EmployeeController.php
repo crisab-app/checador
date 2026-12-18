@@ -57,22 +57,34 @@ class EmployeeController extends Controller
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
-            'password' => ['required', 'string', 'min:8'],
+            'employee_number' => ['nullable', 'string', 'max:30'],
+            'position' => ['nullable', 'string', 'max:100'],
+            'pin' => ['nullable', 'string', 'max:10'],
+            'email' => ['nullable', 'string', 'email', 'max:255', 'unique:users,email'],
+            'password' => ['nullable', 'string', 'min:8'],
             'branch_id' => ['nullable', Rule::exists('branches', 'id')->where('company_id', $company->id)],
             'allow_remote_checkin' => ['nullable', 'boolean'],
+            'face_descriptor' => ['nullable', 'string'],
         ], [
             'email.unique' => 'Este correo electrónico ya está registrado en el sistema.',
             'password.min' => 'La contraseña debe tener al menos 8 caracteres.',
         ]);
 
+        $faceDescriptor = !empty($validated['face_descriptor'])
+            ? json_decode($validated['face_descriptor'], true)
+            : null;
+
         $employee = User::create([
             'company_id' => $company->id,
             'branch_id' => $validated['branch_id'] ?? null,
             'name' => $validated['name'],
-            'email' => $validated['email'],
-            'password' => Hash::make($validated['password']),
+            'employee_number' => $validated['employee_number'] ?? null,
+            'position' => $validated['position'] ?? null,
+            'pin' => $validated['pin'] ?? null,
+            'email' => $validated['email'] ?? null,
+            'password' => !empty($validated['password']) ? Hash::make($validated['password']) : null,
             'allow_remote_checkin' => $request->boolean('allow_remote_checkin'),
+            'face_descriptor' => $faceDescriptor,
             'is_active' => true,
         ]);
 
@@ -83,6 +95,50 @@ class EmployeeController extends Controller
             ->with('status', 'Empleado registrado correctamente.');
     }
 
+    public function update(Request $request, User $employee): RedirectResponse
+    {
+        $company = Auth::user()->company;
+        abort_if($employee->company_id !== $company->id || !$employee->hasRole('Empleado'), 403);
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'employee_number' => ['nullable', 'string', 'max:30'],
+            'position' => ['nullable', 'string', 'max:100'],
+            'pin' => ['nullable', 'string', 'max:10'],
+            'email' => ['nullable', 'string', 'email', 'max:255', Rule::unique('users', 'email')->ignore($employee->id)],
+            'password' => ['nullable', 'string', 'min:8'],
+            'branch_id' => ['nullable', Rule::exists('branches', 'id')->where('company_id', $company->id)],
+            'allow_remote_checkin' => ['nullable', 'boolean'],
+            'face_descriptor' => ['nullable', 'string'],
+        ], [
+            'email.unique' => 'Este correo electrónico ya está en uso.',
+            'password.min' => 'La nueva contraseña debe tener al menos 8 caracteres.',
+        ]);
+
+        $data = [
+            'name' => $validated['name'],
+            'employee_number' => $validated['employee_number'] ?? null,
+            'position' => $validated['position'] ?? null,
+            'pin' => $validated['pin'] ?? null,
+            'email' => $validated['email'] ?? null,
+            'branch_id' => $validated['branch_id'] ?? null,
+            'allow_remote_checkin' => $request->boolean('allow_remote_checkin'),
+        ];
+
+        if (!empty($validated['password'])) {
+            $data['password'] = Hash::make($validated['password']);
+        }
+
+        if (!empty($validated['face_descriptor'])) {
+            $data['face_descriptor'] = json_decode($validated['face_descriptor'], true);
+        }
+
+        $employee->update($data);
+
+        return redirect()
+            ->route('company.employees.index')
+            ->with('status', 'Datos del empleado actualizados correctamente.');
+    }
     public function edit(User $employee): View
     {
         $company = Auth::user()->company;

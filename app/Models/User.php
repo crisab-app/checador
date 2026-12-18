@@ -17,6 +17,10 @@ class User extends Authenticatable
     protected $fillable = [
         'company_id',
         'name',
+        'employee_number',
+        'position',
+        'pin',
+        'face_descriptor',
         'employee_code',
         'email',
         'phone',
@@ -26,8 +30,6 @@ class User extends Authenticatable
         'google_id',
         'company_id',
         'branch_id',
-        'allow_remote_checkin',
-        'is_active',
     ];
 
     protected $hidden = [
@@ -40,6 +42,7 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'face_descriptor' => 'array',
             'allow_remote_checkin' => 'boolean',
             'is_active' => 'boolean',
         ];
