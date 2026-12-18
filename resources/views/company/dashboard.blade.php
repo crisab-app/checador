@@ -31,7 +31,7 @@
                 <div class="bg-white p-5 rounded-xl border border-gray-200 shadow-sm">
                     <p class="text-xs uppercase text-gray-500 font-semibold">Empleados Activos</p>
                     <p class="text-2xl font-bold text-gray-900 mt-1">
-                        {{ $employeesCount }} <span class="text-sm font-normal text-gray-500">/ {{ $company->max_employees }} permitidos</span>
+                        {{ $activeEmployeesCount ?? 0 }} <span class="text-sm font-normal text-gray-500">/ {{ $company->max_employees }} permitidos</span>
                     </p>
                 </div>
                 <div class="bg-white p-5 rounded-xl border border-gray-200 shadow-sm">
