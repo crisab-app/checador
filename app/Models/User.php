@@ -23,7 +23,11 @@ class User extends Authenticatable
         'password',
         'allow_remote_checkin',
         'is_active',
-        'google_id'
+        'google_id',
+        'company_id',
+        'branch_id',
+        'allow_remote_checkin',
+        'is_active',
     ];
 
     protected $hidden = [
@@ -59,4 +63,8 @@ class User extends Authenticatable
     {
         return $this->hasRole('Superadmin') && $this->company_id === null;
     }
+    public function branch()
+{
+    return $this->belongsTo(\App\Models\Branch::class);
+}
 }

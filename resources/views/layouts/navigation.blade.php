@@ -17,6 +17,9 @@
                         <x-nav-link :href="route('company.branches.index')" :active="request()->routeIs('company.branches.*')">
                             Sucursales y GPS
                         </x-nav-link>
+                        <x-nav-link :href="route('company.employees.index')" :active="request()->routeIs('company.employees.*')">
+                        Empleados
+                    </x-nav-link>
                     @endif
                 </div>
             </div>
@@ -71,6 +74,9 @@
             @if(Auth::user()->hasRole('Admin Empresa'))
                 <x-responsive-nav-link :href="route('company.branches.index')" :active="request()->routeIs('company.branches.*')">
                     Sucursales y GPS
+                </x-responsive-nav-link>
+                <x-responsive-nav-link :href="route('company.employees.index')" :active="request()->routeIs('company.employees.*')">
+                    Empleados
                 </x-responsive-nav-link>
             @endif
         </div>

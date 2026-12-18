@@ -1,12 +1,13 @@
 <?php
 
+use App\Http\Controllers\Auth\GoogleAuthController;
 use App\Http\Controllers\Company\BranchController;
 use App\Http\Controllers\Company\DashboardController as CompanyDashboardController;
+use App\Http\Controllers\Company\EmployeeController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Superadmin\CompanyController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\Auth\GoogleAuthController;
 
 Route::get('/', function () {
     return view('welcome');
@@ -55,9 +56,16 @@ Route::middleware(['auth', 'active.account', 'role:Admin Empresa'])
         Route::get('/sucursales', [BranchController::class, 'index'])->name('branches.index');
         Route::post('/sucursales', [BranchController::class, 'store'])->name('branches.store');
         Route::patch('/sucursales/{branch}/toggle', [BranchController::class, 'toggleStatus'])->name('branches.toggle');
+
+        Route::get('/empleados', [EmployeeController::class, 'index'])->name('employees.index');
+        Route::get('/empleados/crear', [EmployeeController::class, 'create'])->name('employees.create');
+        Route::post('/empleados', [EmployeeController::class, 'store'])->name('employees.store');
+        Route::get('/empleados/{employee}/editar', [EmployeeController::class, 'edit'])->name('employees.edit');
+        Route::put('/empleados/{employee}', [EmployeeController::class, 'update'])->name('employees.update');
+        Route::patch('/empleados/{employee}/estatus', [EmployeeController::class, 'toggleStatus'])->name('employees.toggle-status');
     });
 
 Route::get('/auth/google/redirect', [GoogleAuthController::class, 'redirect'])->name('auth.google.redirect');
-Route::get('/auth/google/callback', [GoogleAuthController::class, 'callback'])->name('auth.google.callback');    
+Route::get('/auth/google/callback', [GoogleAuthController::class, 'callback'])->name('auth.google.callback');
 
 require __DIR__.'/auth.php';
