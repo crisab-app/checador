@@ -55,17 +55,44 @@ class EmployeeController extends Controller
                 ->with('error', "Has alcanzado el límite de {$company->max_employees} empleados activos de tu plan.");
         }
 
+        if ($request->filled('rfc')) {
+            $request->merge([
+                'rfc' => strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $request->input('rfc'))),
+            ]);
+        }
+
+        if ($request->filled('pin')) {
+            $request->merge([
+                'pin' => trim($request->input('pin')),
+            ]);
+        }
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'employee_number' => ['nullable', 'string', 'max:30'],
+            'rfc' => [
+                'nullable',
+                'string',
+                'min:12',
+                'max:13',
+                Rule::unique('users', 'rfc')->where('company_id', $company->id),
+            ],
             'position' => ['nullable', 'string', 'max:100'],
-            'pin' => ['nullable', 'string', 'max:10'],
+            'pin' => [
+                'nullable',
+                'string',
+                'max:10',
+                Rule::unique('users', 'pin')->where('company_id', $company->id),
+            ],
             'email' => ['nullable', 'string', 'email', 'max:255', 'unique:users,email'],
             'password' => ['nullable', 'string', 'min:8'],
             'branch_id' => ['nullable', Rule::exists('branches', 'id')->where('company_id', $company->id)],
             'allow_remote_checkin' => ['nullable', 'boolean'],
             'face_descriptor' => ['nullable', 'string'],
         ], [
+            'rfc.unique' => 'Este RFC ya está registrado en tu empresa.',
+            'rfc.min' => 'El RFC debe tener 12 o 13 caracteres.',
+            'pin.unique' => 'Este PIN ya lo usa otro empleado de tu empresa.',
             'email.unique' => 'Este correo electrónico ya está registrado en el sistema.',
             'password.min' => 'La contraseña debe tener al menos 8 caracteres.',
         ]);
@@ -79,6 +106,7 @@ class EmployeeController extends Controller
             'branch_id' => $validated['branch_id'] ?? null,
             'name' => $validated['name'],
             'employee_number' => $validated['employee_number'] ?? null,
+            'rfc' => $validated['rfc'] ?? null,
             'position' => $validated['position'] ?? null,
             'pin' => $validated['pin'] ?? null,
             'email' => $validated['email'] ?? null,
@@ -110,17 +138,44 @@ class EmployeeController extends Controller
         $company = Auth::user()->company;
         abort_if($employee->company_id !== $company->id || !$employee->hasRole('Empleado'), 403);
 
+        if ($request->filled('rfc')) {
+            $request->merge([
+                'rfc' => strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $request->input('rfc'))),
+            ]);
+        }
+
+        if ($request->filled('pin')) {
+            $request->merge([
+                'pin' => trim($request->input('pin')),
+            ]);
+        }
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'employee_number' => ['nullable', 'string', 'max:30'],
+            'rfc' => [
+                'nullable',
+                'string',
+                'min:12',
+                'max:13',
+                Rule::unique('users', 'rfc')->where('company_id', $company->id)->ignore($employee->id),
+            ],
             'position' => ['nullable', 'string', 'max:100'],
-            'pin' => ['nullable', 'string', 'max:10'],
+            'pin' => [
+                'nullable',
+                'string',
+                'max:10',
+                Rule::unique('users', 'pin')->where('company_id', $company->id)->ignore($employee->id),
+            ],
             'email' => ['nullable', 'string', 'email', 'max:255', Rule::unique('users', 'email')->ignore($employee->id)],
             'password' => ['nullable', 'string', 'min:8'],
             'branch_id' => ['nullable', Rule::exists('branches', 'id')->where('company_id', $company->id)],
             'allow_remote_checkin' => ['nullable', 'boolean'],
             'face_descriptor' => ['nullable', 'string'],
         ], [
+            'rfc.unique' => 'Este RFC ya está registrado en tu empresa.',
+            'rfc.min' => 'El RFC debe tener 12 o 13 caracteres.',
+            'pin.unique' => 'Este PIN ya lo usa otro empleado de tu empresa.',
             'email.unique' => 'Este correo electrónico ya está en uso.',
             'password.min' => 'La nueva contraseña debe tener al menos 8 caracteres.',
         ]);
@@ -128,6 +183,7 @@ class EmployeeController extends Controller
         $data = [
             'name' => $validated['name'],
             'employee_number' => $validated['employee_number'] ?? null,
+            'rfc' => $validated['rfc'] ?? null,
             'position' => $validated['position'] ?? null,
             'pin' => $validated['pin'] ?? null,
             'email' => $validated['email'] ?? null,

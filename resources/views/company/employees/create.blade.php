@@ -23,7 +23,7 @@
                         </div>
                     </div>
 
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                         <div>
                             <x-input-label for="position" value="Puesto" />
                             <x-text-input id="position" name="position" type="text" class="mt-1 block w-full" :value="old('position')" placeholder="Ej. Ventas / Almacén" />
@@ -31,8 +31,23 @@
                         </div>
 
                         <div>
-                            <x-input-label for="pin" value="PIN de respaldo (4 dígitos)" />
-                            <x-text-input id="pin" name="pin" type="text" maxlength="10" class="mt-1 block w-full" :value="old('pin')" placeholder="Ej. 4821" />
+                            <x-input-label for="rfc" value="RFC (acceso móvil)" />
+                            <x-text-input
+                                id="rfc"
+                                name="rfc"
+                                type="text"
+                                maxlength="13"
+                                class="mt-1 block w-full uppercase font-mono"
+                                :value="old('rfc')"
+                                placeholder="Ej. TOLE760101ABC"
+                                oninput="this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g, '')"
+                            />
+                            <x-input-error :messages="$errors->get('rfc')" class="mt-2" />
+                        </div>
+
+                        <div>
+                            <x-input-label for="pin" value="PIN (4 dígitos)" />
+                            <x-text-input id="pin" name="pin" type="text" inputmode="numeric" maxlength="10" class="mt-1 block w-full" :value="old('pin')" placeholder="Ej. 4821" />
                             <x-input-error :messages="$errors->get('pin')" class="mt-2" />
                         </div>
                     </div>
@@ -53,7 +68,7 @@
                     @include('company.employees._face-capture', ['hasFace' => false])
 
                     <div class="border-t pt-4 space-y-4">
-                        <p class="text-xs text-gray-500 font-medium">Acceso opcional desde celular propio (déjalo vacío si solo checa en Kiosco)</p>
+                        <p class="text-xs text-gray-500 font-medium">Acceso opcional con correo (déjalo vacío si usa RFC + PIN o solo Kiosco)</p>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
                                 <x-input-label for="email" value="Correo electrónico (opcional)" />

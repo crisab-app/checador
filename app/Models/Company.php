@@ -30,6 +30,8 @@ class Company extends Model
         'id_cif',
         'cfdi_use',
         'csf_path',
+        'company_code',
+        'rfc',
     ];
 
     protected function casts(): array

@@ -9,6 +9,7 @@ use App\Http\Controllers\Superadmin\CompanyController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Company\KioskController;
+use App\Http\Controllers\Auth\EmployeeLoginController;
 
 Route::get('/', function () {
     return view('welcome');
@@ -67,6 +68,10 @@ Route::middleware(['auth', 'active.account', 'role:Admin Empresa'])
         Route::get('/kiosco', [KioskController::class, 'index'])->name('kiosk.index');
         Route::post('/kiosco/registrar', [KioskController::class, 'checkIn'])->name('kiosk.checkin');
     });
+Route::middleware('guest')->group(function () {
+    Route::get('/acceso-empleado', [EmployeeLoginController::class, 'create'])->name('employee.login');
+    Route::post('/acceso-empleado', [EmployeeLoginController::class, 'store'])->name('employee.login.store');
+});
 
 Route::get('/auth/google/redirect', [GoogleAuthController::class, 'redirect'])->name('auth.google.redirect');
 Route::get('/auth/google/callback', [GoogleAuthController::class, 'callback'])->name('auth.google.callback');
