@@ -20,6 +20,9 @@
                         <x-nav-link :href="route('company.employees.index')" :active="request()->routeIs('company.employees.*')">
                         Empleados
                     </x-nav-link>
+                    <x-nav-link :href="route('company.kiosk.index')" :active="request()->routeIs('company.kiosk.*')">
+                        Modo Kiosco
+                    </x-nav-link>
                     @endif
                 </div>
             </div>
@@ -77,6 +80,9 @@
                 </x-responsive-nav-link>
                 <x-responsive-nav-link :href="route('company.employees.index')" :active="request()->routeIs('company.employees.*')">
                     Empleados
+                </x-responsive-nav-link>
+                <x-responsive-nav-link :href="route('company.kiosk.index')" :active="request()->routeIs('company.kiosk.*')">
+                    Modo Kiosco
                 </x-responsive-nav-link>
             @endif
         </div>

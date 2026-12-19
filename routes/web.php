@@ -8,6 +8,7 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Superadmin\CompanyController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\Company\KioskController;
 
 Route::get('/', function () {
     return view('welcome');
@@ -63,6 +64,8 @@ Route::middleware(['auth', 'active.account', 'role:Admin Empresa'])
         Route::get('/empleados/{employee}/editar', [EmployeeController::class, 'edit'])->name('employees.edit');
         Route::put('/empleados/{employee}', [EmployeeController::class, 'update'])->name('employees.update');
         Route::patch('/empleados/{employee}/estatus', [EmployeeController::class, 'toggleStatus'])->name('employees.toggle-status');
+        Route::get('/kiosco', [KioskController::class, 'index'])->name('kiosk.index');
+        Route::post('/kiosco/registrar', [KioskController::class, 'checkIn'])->name('kiosk.checkin');
     });
 
 Route::get('/auth/google/redirect', [GoogleAuthController::class, 'redirect'])->name('auth.google.redirect');
