@@ -553,4 +553,16 @@ class EmployeeController extends Controller
             'password.min' => 'La contraseña debe tener al menos 8 caracteres.',
         ]);
     }
+    public function destroy(User $employee): RedirectResponse
+    {
+        $company = Auth::user()->company;
+        abort_if($employee->company_id !== $company->id || !$employee->hasRole('Empleado'), 403);
+
+        $name = $employee->name;
+        $employee->delete();
+
+        return redirect()
+            ->route('company.employees.index')
+            ->with('status', "Empleado {$name} eliminado permanentemente.");
+    }
 }

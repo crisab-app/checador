@@ -99,8 +99,18 @@
                                         <form method="POST" action="{{ route('company.employees.toggle-status', $employee) }}" class="inline">
                                             @csrf
                                             @method('PATCH')
-                                            <button type="submit" class="text-xs font-semibold {{ $employee->is_active ? 'text-red-600 hover:text-red-800' : 'text-emerald-600 hover:text-emerald-800' }}">
+                                            <button type="submit" class="text-xs font-semibold {{ $employee->is_active ? 'text-amber-600 hover:text-amber-800' : 'text-emerald-600 hover:text-emerald-800' }}">
                                                 {{ $employee->is_active ? 'Desactivar' : 'Reactivar' }}
+                                            </button>
+                                        </form>
+                                        <form method="POST"
+                                              action="{{ route('company.employees.destroy', $employee) }}"
+                                              class="inline"
+                                              onsubmit="return confirm('¿Eliminar permanentemente a {{ addslashes($employee->name) }}? Esta acción no se puede deshacer.');">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="text-xs font-semibold text-gray-400 hover:text-red-700">
+                                                Eliminar
                                             </button>
                                         </form>
                                     </td>

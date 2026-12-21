@@ -71,6 +71,7 @@ Route::middleware(['auth', 'active.account', 'role:Admin Empresa'])
         Route::get('/empleados/{employee}/editar', [EmployeeController::class, 'edit'])->name('employees.edit');
         Route::put('/empleados/{employee}', [EmployeeController::class, 'update'])->name('employees.update');
         Route::patch('/empleados/{employee}/estatus', [EmployeeController::class, 'toggleStatus'])->name('employees.toggle-status');
+        Route::delete('/empleados/{employee}', [EmployeeController::class, 'destroy'])->name('employees.destroy');
 
         Route::get('/kiosco', [KioskController::class, 'index'])->name('kiosk.index');
         Route::post('/kiosco/registrar', [KioskController::class, 'checkIn'])->name('kiosk.checkin');
