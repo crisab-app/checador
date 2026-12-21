@@ -10,9 +10,10 @@ class Company extends Model
 {
     use HasUuids;
 
-    // Agrega 'trial_ends_at' dentro de $fillable
     protected $fillable = [
         'name',
+        'company_code',
+        'registro_patronal_imss',
         'visual_id',
         'phone',
         'country',
@@ -30,8 +31,6 @@ class Company extends Model
         'id_cif',
         'cfdi_use',
         'csf_path',
-        'company_code',
-        'rfc',
     ];
 
     protected function casts(): array

@@ -16,20 +16,41 @@ class User extends Authenticatable
 
     protected $fillable = [
         'company_id',
+        'branch_id',
         'name',
         'employee_number',
+        'employee_code',
+        'rfc',
+        'curp',
+        'nss_imss',
+        'codigo_postal',
+        'regimen_fiscal',
         'position',
+        'department',
+        'hire_date',
+        'daily_salary',
+        'integrated_daily_salary',
+        'contract_type',
+        'workday_type',
+        'payment_frequency',
+        'bank_name',
+        'clabe',
+        'infonavit_credit',
+        'fonacot_credit',
         'pin',
         'face_descriptor',
-        'employee_code',
         'email',
         'phone',
+        'address',
+        'emergency_contact_name',
+        'emergency_contact_relationship',
+        'emergency_contact_phone',
+        'blood_type',
+        'allergies_notes',
         'password',
         'allow_remote_checkin',
         'is_active',
         'google_id',
-        'company_id',
-        'branch_id',
     ];
 
     protected $hidden = [
@@ -45,12 +66,20 @@ class User extends Authenticatable
             'face_descriptor' => 'array',
             'allow_remote_checkin' => 'boolean',
             'is_active' => 'boolean',
+            'hire_date' => 'date',
+            'daily_salary' => 'decimal:2',
+            'integrated_daily_salary' => 'decimal:2',
         ];
     }
 
     public function company(): BelongsTo
     {
         return $this->belongsTo(Company::class);
+    }
+
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class);
     }
 
     public function scopeForCurrentCompany(Builder $query): Builder
@@ -66,8 +95,4 @@ class User extends Authenticatable
     {
         return $this->hasRole('Superadmin') && $this->company_id === null;
     }
-    public function branch()
-{
-    return $this->belongsTo(\App\Models\Branch::class);
-}
 }
