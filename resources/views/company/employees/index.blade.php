@@ -8,16 +8,22 @@
                 </p>
             </div>
 
-            @if($activeCount < $company->max_employees)
-                <a href="{{ route('company.employees.create') }}"
-                   class="inline-flex items-center px-4 py-2 bg-indigo-600 text-white text-sm font-semibold rounded-lg hover:bg-indigo-700 transition">
-                    + Nuevo Empleado
-                </a>
-            @else
-                <span class="inline-flex items-center px-4 py-2 bg-gray-200 text-gray-600 text-sm font-semibold rounded-lg cursor-not-allowed">
-                    Límite de plan alcanzado ({{ $company->max_employees }})
-                </span>
-            @endif
+            <div class="flex flex-wrap items-center gap-2">
+                @if($activeCount < $company->max_employees)
+                    <a href="{{ route('company.employees.import.form') }}"
+                       class="inline-flex items-center px-4 py-2 bg-white border border-gray-300 text-gray-700 text-sm font-semibold rounded-lg shadow-sm hover:bg-gray-50 transition">
+                        Importar CSV
+                    </a>
+                    <a href="{{ route('company.employees.create') }}"
+                       class="inline-flex items-center px-4 py-2 bg-indigo-600 text-white text-sm font-semibold rounded-lg hover:bg-indigo-700 transition">
+                        + Nuevo Empleado
+                    </a>
+                @else
+                    <span class="inline-flex items-center px-4 py-2 bg-gray-200 text-gray-600 text-sm font-semibold rounded-lg cursor-not-allowed">
+                        Límite de plan alcanzado ({{ $company->max_employees }})
+                    </span>
+                @endif
+            </div>
         </div>
     </x-slot>
 
@@ -53,7 +59,17 @@
                                 <tr class="hover:bg-gray-50">
                                     <td class="px-6 py-4">
                                         <div class="font-medium text-gray-900">{{ $employee->name }}</div>
-                                        <div class="text-xs text-gray-500">{{ $employee->email }}</div>
+                                        <div class="text-xs text-gray-500 flex flex-wrap gap-x-3 gap-y-0.5 mt-0.5">
+                                            @if($employee->rfc)
+                                                <span class="font-mono">RFC: {{ $employee->rfc }}</span>
+                                            @endif
+                                            @if($employee->pin)
+                                                <span class="font-mono">PIN: {{ $employee->pin }}</span>
+                                            @endif
+                                            @if($employee->email)
+                                                <span>{{ $employee->email }}</span>
+                                            @endif
+                                        </div>
                                     </td>
                                     <td class="px-6 py-4 text-gray-700">
                                         {{ $employee->branch?->name ?? 'Sin asignar' }}
@@ -92,7 +108,7 @@
                             @empty
                                 <tr>
                                     <td colspan="5" class="px-6 py-10 text-center text-gray-500">
-                                        Aún no tienes empleados registrados. Haz clic en <strong>+ Nuevo Empleado</strong> para comenzar.
+                                        Aún no tienes empleados registrados. Haz clic en <strong>+ Nuevo Empleado</strong> o en <strong>Importar CSV</strong> para comenzar.
                                     </td>
                                 </tr>
                             @endforelse

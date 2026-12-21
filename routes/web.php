@@ -1,15 +1,15 @@
 <?php
 
+use App\Http\Controllers\Auth\EmployeeLoginController;
 use App\Http\Controllers\Auth\GoogleAuthController;
 use App\Http\Controllers\Company\BranchController;
 use App\Http\Controllers\Company\DashboardController as CompanyDashboardController;
 use App\Http\Controllers\Company\EmployeeController;
+use App\Http\Controllers\Company\KioskController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Superadmin\CompanyController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\Company\KioskController;
-use App\Http\Controllers\Auth\EmployeeLoginController;
 
 Route::get('/', function () {
     return view('welcome');
@@ -62,12 +62,20 @@ Route::middleware(['auth', 'active.account', 'role:Admin Empresa'])
         Route::get('/empleados', [EmployeeController::class, 'index'])->name('employees.index');
         Route::get('/empleados/crear', [EmployeeController::class, 'create'])->name('employees.create');
         Route::post('/empleados', [EmployeeController::class, 'store'])->name('employees.store');
+
+        // Carga masiva de empleados (CSV)
+        Route::get('/empleados/importar', [EmployeeController::class, 'importForm'])->name('employees.import.form');
+        Route::get('/empleados/plantilla', [EmployeeController::class, 'downloadTemplate'])->name('employees.template');
+        Route::post('/empleados/importar', [EmployeeController::class, 'import'])->name('employees.import');
+
         Route::get('/empleados/{employee}/editar', [EmployeeController::class, 'edit'])->name('employees.edit');
         Route::put('/empleados/{employee}', [EmployeeController::class, 'update'])->name('employees.update');
         Route::patch('/empleados/{employee}/estatus', [EmployeeController::class, 'toggleStatus'])->name('employees.toggle-status');
+
         Route::get('/kiosco', [KioskController::class, 'index'])->name('kiosk.index');
         Route::post('/kiosco/registrar', [KioskController::class, 'checkIn'])->name('kiosk.checkin');
     });
+
 Route::middleware('guest')->group(function () {
     Route::get('/acceso-empleado', [EmployeeLoginController::class, 'create'])->name('employee.login');
     Route::post('/acceso-empleado', [EmployeeLoginController::class, 'store'])->name('employee.login.store');
