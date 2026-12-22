@@ -24,11 +24,15 @@ class CheckInController extends Controller
         $lastToday = $todayAttendances->first();
         $nextType = (!$lastToday || $lastToday->type === 'out') ? 'in' : 'out';
 
+        $hasFaceDescriptor = is_array($employee->face_descriptor)
+            && count($employee->face_descriptor) === 128;
+
         return view('employee.checkin.index', compact(
             'employee',
             'branch',
             'todayAttendances',
-            'nextType'
+            'nextType',
+            'hasFaceDescriptor'
         ));
     }
 
@@ -41,10 +45,26 @@ class CheckInController extends Controller
             'longitude' => ['required', 'numeric', 'between:-180,180'],
             'accuracy_meters' => ['nullable', 'numeric', 'min:0'],
             'notes' => ['nullable', 'string', 'max:255'],
+            'face_verified' => ['nullable', 'boolean'],
+            'confidence' => ['nullable', 'numeric', 'min:0', 'max:100'],
         ], [
             'latitude.required' => 'No se pudo obtener tu ubicación GPS. Activa la ubicación e intenta de nuevo.',
             'longitude.required' => 'No se pudo obtener tu ubicación GPS. Activa la ubicación e intenta de nuevo.',
         ]);
+
+        // Exigir verificación facial si el empleado ya tiene descriptor registrado
+        $hasFaceDescriptor = is_array($employee->face_descriptor)
+            && count($employee->face_descriptor) === 128;
+
+        $faceVerified = (bool) ($validated['face_verified'] ?? false);
+        $confidence = isset($validated['confidence']) ? (float) $validated['confidence'] : null;
+
+        if ($hasFaceDescriptor && (!$faceVerified || $confidence === null || $confidence < 50)) {
+            return response()->json([
+                'ok' => false,
+                'message' => 'Debes verificar tu rostro con la cámara antes de registrar tu asistencia.',
+            ], 422);
+        }
 
         // Candado anti-duplicados (2 minutos)
         $recent = Attendance::where('user_id', $employee->id)
@@ -115,7 +135,8 @@ class CheckInController extends Controller
             'branch_id' => $branch?->id,
             'user_id' => $employee->id,
             'type' => $type,
-            'method' => 'mobile_gps',
+            'method' => $hasFaceDescriptor ? 'mobile_face_gps' : 'mobile_gps',
+            'confidence' => $hasFaceDescriptor ? $confidence : null,
             'latitude' => $lat,
             'longitude' => $lng,
             'accuracy_meters' => isset($validated['accuracy_meters']) ? (float) $validated['accuracy_meters'] : null,

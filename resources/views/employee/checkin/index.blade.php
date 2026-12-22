@@ -18,7 +18,7 @@
     <div class="py-6 px-4">
         <div class="max-w-md mx-auto space-y-5">
 
-            {{-- TARJETA PRINCIPAL: RELOJ + ESTADO GPS + BOTÓN --}}
+            {{-- TARJETA PRINCIPAL: RELOJ + CÁMARA FACIAL + GPS + BOTÓN --}}
             <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-6 text-center space-y-5">
                 <div>
                     <p class="text-sm font-medium text-gray-500">{{ $employee->name }}</p>
@@ -27,6 +27,28 @@
                     </div>
                     <p id="live-date" class="text-xs text-gray-400 capitalize mt-1"></p>
                 </div>
+
+                {{-- VERIFICACIÓN FACIAL --}}
+                @if($hasFaceDescriptor)
+                    <div id="face-box" class="p-3.5 rounded-xl bg-gray-50 border border-gray-200 text-left text-xs space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <span class="font-semibold text-gray-700">Verificación Facial</span>
+                            <button type="button" id="btn-retry-face" class="hidden text-indigo-600 font-semibold hover:underline">
+                                Reintentar
+                            </button>
+                        </div>
+
+                        <div id="camera-wrapper" class="relative w-full aspect-[4/3] rounded-xl overflow-hidden bg-black">
+                            <video id="face-video" autoplay muted playsinline class="w-full h-full object-cover scale-x-[-1]"></video>
+                        </div>
+
+                        <p id="face-status" class="text-gray-600">Cargando modelos de reconocimiento facial...</p>
+                    </div>
+                @else
+                    <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-left text-xs text-amber-800">
+                        Aún no tienes rostro registrado en tu expediente. Esta checada se validará únicamente con GPS.
+                    </div>
+                @endif
 
                 {{-- ESTADO DEL GPS --}}
                 <div id="gps-box" class="p-3.5 rounded-xl bg-gray-50 border border-gray-200 text-left text-xs space-y-1">
@@ -102,6 +124,9 @@
                                     @else
                                         <span>{{ $att->method }}</span>
                                     @endif
+                                    @if($att->confidence)
+                                        <div class="text-[11px] text-emerald-600 font-medium">Rostro {{ round($att->confidence) }}%</div>
+                                    @endif
                                 </div>
                             </li>
                         @endforeach
@@ -112,6 +137,10 @@
         </div>
     </div>
 
+    @if($hasFaceDescriptor)
+        <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.js"></script>
+    @endif
+
     <script>
         document.addEventListener('DOMContentLoaded', () => {
             const branchLat = @json($branch?->latitude);
@@ -119,6 +148,9 @@
             const branchRadius = @json($branch?->geofence_radius_meters ?? 100);
             const requireGeofence = @json((bool) ($branch?->require_geofence ?? false));
             const allowRemote = @json((bool) $employee->allow_remote_checkin);
+            const hasFaceDescriptor = @json($hasFaceDescriptor);
+            const employeeDescriptor = @json($hasFaceDescriptor ? $employee->face_descriptor : null);
+            const employeeId = @json((string) $employee->id);
             const storeUrl = @json(route('employee.checkin.store'));
             const csrfToken = @json(csrf_token());
 
@@ -133,6 +165,13 @@
             const notesInput = document.getElementById('notes');
 
             let currentCoords = null;
+            let gpsReady = false;
+            let faceVerified = !hasFaceDescriptor;
+            let faceConfidence = null;
+
+            function syncButtonState() {
+                btnCheckIn.disabled = !(gpsReady && faceVerified);
+            }
 
             // 1. Reloj en vivo
             function updateClock() {
@@ -153,7 +192,7 @@
             updateClock();
             setInterval(updateClock, 1000);
 
-            // 2. Fórmula Haversine en cliente (solo informativa; el servidor siempre valida)
+            // 2. Fórmula Haversine en cliente
             function haversineMeters(lat1, lon1, lat2, lon2) {
                 const R = 6371000;
                 const toRad = (deg) => deg * Math.PI / 180;
@@ -167,7 +206,8 @@
 
             // 3. Obtener GPS
             function requestLocation() {
-                btnCheckIn.disabled = true;
+                gpsReady = false;
+                syncButtonState();
                 gpsStatusEl.textContent = 'Obteniendo tu ubicación...';
                 gpsDistanceEl.classList.add('hidden');
                 gpsBoxEl.className = 'p-3.5 rounded-xl bg-gray-50 border border-gray-200 text-left text-xs space-y-1';
@@ -202,23 +242,25 @@
                             if (within) {
                                 gpsDistanceEl.textContent = `Dentro de geocerca: a ${dist} m de tu sucursal (límite ${branchRadius} m).`;
                                 gpsBoxEl.className = 'p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-left text-xs space-y-1';
-                                btnCheckIn.disabled = false;
+                                gpsReady = true;
                             } else if (allowRemote) {
                                 gpsDistanceEl.textContent = `A ${dist} m de tu sucursal. Se registrará como checado remoto.`;
                                 gpsBoxEl.className = 'p-3.5 rounded-xl bg-indigo-50 border border-indigo-200 text-left text-xs space-y-1';
-                                btnCheckIn.disabled = false;
+                                gpsReady = true;
                             } else if (requireGeofence) {
                                 gpsDistanceEl.textContent = `Fuera de rango: estás a ${dist} m (límite ${branchRadius} m). Acércate a tu sucursal.`;
                                 gpsBoxEl.className = 'p-3.5 rounded-xl bg-red-50 border border-red-200 text-left text-xs space-y-1';
-                                btnCheckIn.disabled = true;
+                                gpsReady = false;
                             } else {
                                 gpsDistanceEl.textContent = `A ${dist} m de tu sucursal.`;
                                 gpsBoxEl.className = 'p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-left text-xs space-y-1';
-                                btnCheckIn.disabled = false;
+                                gpsReady = true;
                             }
                         } else {
-                            btnCheckIn.disabled = false;
+                            gpsReady = true;
                         }
+
+                        syncButtonState();
                     },
                     (err) => {
                         let msg = 'No se pudo obtener tu ubicación.';
@@ -228,7 +270,8 @@
 
                         gpsStatusEl.textContent = msg;
                         gpsBoxEl.className = 'p-3.5 rounded-xl bg-red-50 border border-red-200 text-left text-xs space-y-1';
-                        btnCheckIn.disabled = true;
+                        gpsReady = false;
+                        syncButtonState();
                     },
                     {
                         enableHighAccuracy: true,
@@ -241,7 +284,106 @@
             btnRefreshGps.addEventListener('click', requestLocation);
             requestLocation();
 
-            // 4. Enviar checada
+            // 4. Verificación facial con cámara frontal
+            if (hasFaceDescriptor && Array.isArray(employeeDescriptor)) {
+                const MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model/';
+                const faceBoxEl = document.getElementById('face-box');
+                const faceStatusEl = document.getElementById('face-status');
+                const cameraWrapper = document.getElementById('camera-wrapper');
+                const videoEl = document.getElementById('face-video');
+                const btnRetryFace = document.getElementById('btn-retry-face');
+
+                let stream = null;
+                let scanInterval = null;
+                let faceMatcher = null;
+                let modelsLoaded = false;
+
+                function stopCamera() {
+                    if (scanInterval) {
+                        clearInterval(scanInterval);
+                        scanInterval = null;
+                    }
+                    if (stream) {
+                        stream.getTracks().forEach(t => t.stop());
+                        stream = null;
+                    }
+                }
+
+                async function startFaceVerification() {
+                    faceVerified = false;
+                    faceConfidence = null;
+                    syncButtonState();
+
+                    btnRetryFace.classList.add('hidden');
+                    cameraWrapper.classList.remove('hidden');
+                    faceBoxEl.className = 'p-3.5 rounded-xl bg-gray-50 border border-gray-200 text-left text-xs space-y-2.5';
+
+                    try {
+                        if (!modelsLoaded) {
+                            faceStatusEl.textContent = 'Cargando modelos de reconocimiento facial...';
+                            await Promise.all([
+                                faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+                                faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
+                                faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL),
+                            ]);
+                            const labeled = new faceapi.LabeledFaceDescriptors(
+                                employeeId,
+                                [new Float32Array(employeeDescriptor)]
+                            );
+                            faceMatcher = new faceapi.FaceMatcher([labeled], 0.50);
+                            modelsLoaded = true;
+                        }
+
+                        faceStatusEl.textContent = 'Activando cámara frontal...';
+                        stream = await navigator.mediaDevices.getUserMedia({
+                            video: { facingMode: 'user' },
+                            audio: false
+                        });
+                        videoEl.srcObject = stream;
+                        faceStatusEl.textContent = 'Mira de frente a la cámara para verificar tu identidad...';
+
+                        scanInterval = setInterval(async () => {
+                            if (faceVerified || videoEl.readyState !== 4) return;
+
+                            const detection = await faceapi
+                                .detectSingleFace(videoEl, new faceapi.TinyFaceDetectorOptions())
+                                .withFaceLandmarks()
+                                .withFaceDescriptor();
+
+                            if (!detection) {
+                                faceStatusEl.textContent = 'Coloca tu rostro dentro del recuadro con buena luz...';
+                                return;
+                            }
+
+                            const match = faceMatcher.findBestMatch(detection.descriptor);
+                            if (match.label === employeeId) {
+                                faceConfidence = Math.round((1 - match.distance) * 100);
+                                faceVerified = true;
+                                stopCamera();
+
+                                cameraWrapper.classList.add('hidden');
+                                faceBoxEl.className = 'p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-left text-xs space-y-1';
+                                faceStatusEl.textContent = `Rostro verificado correctamente (coincidencia ${faceConfidence}%).`;
+                                btnRetryFace.classList.remove('hidden');
+                                syncButtonState();
+                            } else {
+                                faceStatusEl.textContent = 'El rostro no coincide con tu perfil. Intenta de nuevo con mejor iluminación.';
+                            }
+                        }, 1200);
+                    } catch (err) {
+                        stopCamera();
+                        faceBoxEl.className = 'p-3.5 rounded-xl bg-red-50 border border-red-200 text-left text-xs space-y-2';
+                        faceStatusEl.textContent = 'No se pudo acceder a la cámara. Otorga permiso de cámara y toca "Reintentar".';
+                        btnRetryFace.classList.remove('hidden');
+                    }
+                }
+
+                btnRetryFace.addEventListener('click', startFaceVerification);
+                window.addEventListener('beforeunload', stopCamera);
+                startFaceVerification();
+            }
+
+            // 5. Enviar checada
             function showFeedback(ok, text) {
                 feedbackBox.textContent = text;
                 feedbackBox.classList.remove('hidden', 'bg-emerald-50', 'border-emerald-200', 'text-emerald-800', 'bg-red-50', 'border-red-200', 'text-red-800', 'border');
@@ -255,6 +397,10 @@
             btnCheckIn.addEventListener('click', async () => {
                 if (!currentCoords) {
                     showFeedback(false, 'Primero debemos obtener tu ubicación GPS.');
+                    return;
+                }
+                if (hasFaceDescriptor && !faceVerified) {
+                    showFeedback(false, 'Primero debemos verificar tu rostro con la cámara.');
                     return;
                 }
 
@@ -274,7 +420,9 @@
                             latitude: currentCoords.latitude,
                             longitude: currentCoords.longitude,
                             accuracy_meters: currentCoords.accuracy_meters,
-                            notes: notesInput.value.trim() || null
+                            notes: notesInput.value.trim() || null,
+                            face_verified: faceVerified,
+                            confidence: faceConfidence
                         })
                     });
 
@@ -286,12 +434,12 @@
                     } else {
                         showFeedback(false, data.message || 'No se pudo registrar la checada.');
                         btnCheckIn.textContent = originalText;
-                        btnCheckIn.disabled = false;
+                        syncButtonState();
                     }
                 } catch (e) {
                     showFeedback(false, 'Error de conexión. Verifica tu internet e intenta de nuevo.');
                     btnCheckIn.textContent = originalText;
-                    btnCheckIn.disabled = false;
+                    syncButtonState();
                 }
             });
         });
