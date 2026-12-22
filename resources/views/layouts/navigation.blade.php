@@ -18,11 +18,14 @@
                             Sucursales y GPS
                         </x-nav-link>
                         <x-nav-link :href="route('company.employees.index')" :active="request()->routeIs('company.employees.*')">
-                        Empleados
-                    </x-nav-link>
-                    <x-nav-link :href="route('company.kiosk.index')" :active="request()->routeIs('company.kiosk.*')">
-                        Modo Kiosco
-                    </x-nav-link>
+                            Empleados
+                        </x-nav-link>
+                        <x-nav-link :href="route('company.kiosk.index')" :active="request()->routeIs('company.kiosk.*')">
+                            Modo Kiosco
+                        </x-nav-link>
+                        <x-nav-link :href="route('company.reports.index')" :active="request()->routeIs('company.reports.*')">
+                            Reportes
+                        </x-nav-link>
                     @endif
                 </div>
             </div>
@@ -83,6 +86,9 @@
                 </x-responsive-nav-link>
                 <x-responsive-nav-link :href="route('company.kiosk.index')" :active="request()->routeIs('company.kiosk.*')">
                     Modo Kiosco
+                </x-responsive-nav-link>
+                <x-responsive-nav-link :href="route('company.reports.index')" :active="request()->routeIs('company.reports.*')">
+                    Reportes
                 </x-responsive-nav-link>
             @endif
         </div>

@@ -6,7 +6,7 @@
                     Reportes de Asistencia · {{ $company->name }}
                 </h2>
                 <p class="text-xs text-gray-500 mt-0.5">
-                    Zona horaria: {{ $tz }} · {{ number_format($kpis['total_punches_30']) }} marcas en los últimos 30 días
+                    Zona horaria: {{ $tz }} · {{ number_format($kpis['total_punches_30']) }} {{ $kpis['total_punches_30'] === 1 ? 'marca' : 'marcas' }} en los últimos 30 días
                 </p>
             </div>
             <a href="{{ route('company.dashboard') }}"
@@ -60,12 +60,7 @@
 
                 <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-4">
                     <p class="text-xs font-medium text-gray-500">Asistencia 30 días</p>
-                    @php
-                        $attRate = $kpis['active_employees'] > 0
-                            ? min(100, (int) round(($kpis['avg_30_days'] / $kpis['active_employees']) * 100))
-                            : 0;
-                    @endphp
-                    <div class="mt-2 text-2xl font-bold text-blue-700">{{ $attRate }}%</div>
+                    <div class="mt-2 text-2xl font-bold text-blue-700">{{ $kpis['att_rate_30'] ?? 0 }}%</div>
                     <p class="text-[11px] text-gray-500 mt-1">sobre plantilla activa</p>
                 </div>
             </div>
@@ -75,7 +70,7 @@
                 <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
                     <div>
                         <h3 class="text-sm font-bold text-gray-800">Asistencia · últimos 30 días</h3>
-                        <p class="text-xs text-gray-500">Empleados distintos con registro por día (Fase 2 agregará puntuales vs retardos).</p>
+                        <p class="text-xs text-gray-500">Empleados distintos con registro por día.</p>
                     </div>
                     <div class="flex items-center gap-4 text-xs text-gray-600">
                         <span class="inline-flex items-center gap-1.5">
@@ -247,6 +242,7 @@
                             data: arrivalData.map(b => b.count),
                             backgroundColor: '#3b82f6',
                             borderRadius: 4,
+                            maxBarThickness: 48,
                         }],
                     },
                     options: {

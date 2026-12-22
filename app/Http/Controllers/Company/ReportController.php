@@ -91,7 +91,13 @@ class ReportController extends Controller
             ];
         }
 
-        $avg30Days = round($totalPresentAcrossDays / 30, 1);
+        $avg30Days = $totalPresentAcrossDays > 0 && $totalPresentAcrossDays < 3
+            ? round($totalPresentAcrossDays / 30, 2)
+            : round($totalPresentAcrossDays / 30, 1);
+
+        $attRate30 = $activeCount > 0
+            ? min(100, round(($totalPresentAcrossDays / (30 * $activeCount)) * 100, 1))
+            : 0;
 
         // Histograma "¿A qué hora llegan?" (primera entrada de cada empleado-día)
         $arrivalBuckets = [];
@@ -186,6 +192,7 @@ class ReportController extends Controller
             'present_today' => $presentToday,
             'active_employees' => $activeCount,
             'avg_30_days' => $avg30Days,
+            'att_rate_30' => $attRate30,
             'in_shift_now' => $inShiftNow,
             'outs_today' => $outsToday,
             'flagged_today' => $flaggedToday,
