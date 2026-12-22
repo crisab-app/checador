@@ -19,15 +19,16 @@ class CompanyController extends Controller
         $companies = Company::withCount(['users', 'branches'])
             ->latest()
             ->paginate(15);
-        $duplicateRfcs = Company::whereNotNull('rfc')
-        ->where('rfc', '!=', '')
-        ->pluck('rfc')
-        ->map(fn ($rfc) => preg_replace('/[^A-Z0-9]/', '', strtoupper((string) $rfc)))
-        ->filter()
-        ->countBy()
-        ->filter(fn ($count) => $count > 1);
 
-        return view('superadmin.companies.index', compact('companies'));
+        $duplicateRfcs = Company::whereNotNull('rfc')
+            ->where('rfc', '!=', '')
+            ->pluck('rfc')
+            ->map(fn ($rfc) => preg_replace('/[^A-Z0-9]/', '', strtoupper((string) $rfc)))
+            ->filter()
+            ->countBy()
+            ->filter(fn ($count) => $count > 1);
+
+        return view('superadmin.companies.index', compact('companies', 'duplicateRfcs'));
     }
 
     public function create(): View
@@ -54,7 +55,7 @@ class CompanyController extends Controller
             $company = Company::create([
                 'name' => $validated['company_name'],
                 'visual_id' => 'EMP-' . strtoupper(Str::random(6)),
-                'phone' => $validated['phone'],
+                'phone' => $validated['phone'] ?? null,
                 'country' => $validated['country'],
                 'timezone' => $validated['timezone'],
                 'billing_plan' => $validated['billing_plan'],
@@ -87,5 +88,4 @@ class CompanyController extends Controller
 
         return back()->with('status', "Empresa {$company->name} {$estado}.");
     }
-    
 }
