@@ -32,7 +32,7 @@ class EmployeeLoginController extends Controller
             'pin.required' => 'Ingresa tu PIN de acceso.',
         ]);
 
-        // Normalización: mayúsculas y sin espacios ni guiones
+        // Normalización: mayúsculas y sin espacios
         $companyCode = strtoupper(trim($validated['company_code']));
         $rfc = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $validated['rfc']));
         $pin = trim($validated['pin']);
@@ -46,7 +46,11 @@ class EmployeeLoginController extends Controller
                 ->withErrors(['pin' => "Demasiados intentos. Intenta de nuevo en {$seconds} segundos."]);
         }
 
-        $company = Company::where('company_code', $companyCode)->first();
+        // Buscar por visual_id (ej. EMP-U5ZJLL) o por company_code personalizado
+        $company = Company::where(function ($query) use ($companyCode) {
+            $query->where('visual_id', $companyCode)
+                ->orWhere('company_code', $companyCode);
+        })->first();
 
         if (!$company || !$company->is_active) {
             RateLimiter::hit($throttleKey, 60);
@@ -61,7 +65,7 @@ class EmployeeLoginController extends Controller
             ->role('Empleado')
             ->first();
 
-        if (!$employee || $employee->pin !== $pin) {
+        if (!$employee || (string) $employee->pin !== $pin) {
             RateLimiter::hit($throttleKey, 60);
             return back()
                 ->withInput($request->only('company_code', 'rfc'))
@@ -74,6 +78,6 @@ class EmployeeLoginController extends Controller
         Auth::login($employee, true);
         $request->session()->regenerate();
 
-        return redirect()->intended(route('dashboard'));
+        return redirect()->intended(route('employee.checkin.index'));
     }
 }
