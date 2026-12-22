@@ -50,6 +50,8 @@ Route::middleware(['auth', 'active.account', 'role:Superadmin'])
         Route::get('/companies/create', [CompanyController::class, 'create'])->name('companies.create');
         Route::post('/companies', [CompanyController::class, 'store'])->name('companies.store');
         Route::patch('/companies/{company}/toggle', [CompanyController::class, 'toggleStatus'])->name('companies.toggle');
+        Route::post('/companies/parse-csf', [\App\Http\Controllers\Superadmin\CompanyController::class, 'parseCsf'])
+    ->name('companies.parse-csf');
     });
 
 // Zona exclusiva Administrador de Empresa
