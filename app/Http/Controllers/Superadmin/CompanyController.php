@@ -19,6 +19,13 @@ class CompanyController extends Controller
         $companies = Company::withCount(['users', 'branches'])
             ->latest()
             ->paginate(15);
+        $duplicateRfcs = Company::whereNotNull('rfc')
+        ->where('rfc', '!=', '')
+        ->pluck('rfc')
+        ->map(fn ($rfc) => preg_replace('/[^A-Z0-9]/', '', strtoupper((string) $rfc)))
+        ->filter()
+        ->countBy()
+        ->filter(fn ($count) => $count > 1);
 
         return view('superadmin.companies.index', compact('companies'));
     }
@@ -80,4 +87,5 @@ class CompanyController extends Controller
 
         return back()->with('status', "Empresa {$company->name} {$estado}.");
     }
+    
 }
