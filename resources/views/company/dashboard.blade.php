@@ -1,4 +1,33 @@
 <x-app-layout>
+    @php
+        $taxRegimes = [
+            '601' => 'General de Ley Personas Morales',
+            '603' => 'Personas Morales con Fines no Lucrativos',
+            '605' => 'Sueldos y Salarios e Ingresos Asimilados a Salarios',
+            '606' => 'Arrendamiento',
+            '607' => 'Régimen de Enajenación o Adquisición de Bienes',
+            '608' => 'Demás ingresos',
+            '610' => 'Residentes en el Extranjero sin Establecimiento Permanente en México',
+            '611' => 'Ingresos por Dividendos (socios y accionistas)',
+            '612' => 'Personas Físicas con Actividades Empresariales y Profesionales',
+            '614' => 'Ingresos por intereses',
+            '615' => 'Régimen de los ingresos por obtención de premios',
+            '616' => 'Sin obligaciones fiscales',
+            '620' => 'Sociedades Cooperativas de Producción que optan por diferir sus ingresos',
+            '621' => 'Incorporación Fiscal',
+            '622' => 'Actividades Agrícolas, Ganaderas, Silvícolas y Pesqueras',
+            '623' => 'Opcional para Grupos de Sociedades',
+            '624' => 'Coordinados',
+            '625' => 'Régimen de las Actividades Empresariales con ingresos a través de Plataformas Tecnológicas',
+            '626' => 'Régimen Simplificado de Confianza',
+        ];
+
+        $rawTaxRegime = (string) old('tax_regime', $company->tax_regime);
+        $selectedTaxRegime = preg_match('/\b(\d{3})\b/', $rawTaxRegime, $match)
+            ? $match[1]
+            : trim($rawTaxRegime);
+    @endphp
+
     <x-slot name="header">
         <div class="flex flex-wrap items-center justify-between gap-4">
             <div>
@@ -110,9 +139,25 @@
                         </div>
 
                         <div>
-                            <x-input-label for="tax_regime" value="Régimen Fiscal *" />
-                            <x-text-input id="tax_regime" name="tax_regime" type="text" class="mt-1 block w-full"
-                                :value="old('tax_regime', $company->tax_regime)" required />
+                            <x-input-label for="tax_regime" value="Régimen Fiscal (SAT) *" />
+                            <select id="tax_regime" name="tax_regime" required
+                                class="mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm text-sm">
+                                <option value="" @selected($selectedTaxRegime === '')>-- Selecciona un régimen fiscal --</option>
+                                @foreach ($taxRegimes as $code => $label)
+                                    <option value="{{ $code }}" @selected($selectedTaxRegime === (string) $code)>
+                                        {{ $code }} - {{ $label }}
+                                    </option>
+                                @endforeach
+                                @if ($selectedTaxRegime !== '' && !array_key_exists($selectedTaxRegime, $taxRegimes))
+                                    <option value="{{ $selectedTaxRegime }}" selected>
+                                        {{ $selectedTaxRegime }} (valor registrado)
+                                    </option>
+                                @endif
+                            </select>
+                            <div id="detected-regimes-box" class="hidden mt-2 text-xs text-gray-600">
+                                <span class="font-medium">Regímenes detectados en la CSF:</span>
+                                <div id="detected-regimes-list" class="flex flex-wrap gap-1.5 mt-1"></div>
+                            </div>
                             <x-input-error :messages="$errors->get('tax_regime')" class="mt-1" />
                         </div>
 
@@ -151,6 +196,56 @@
     </div>
 
     <script>
+        const TAX_REGIMES = @json($taxRegimes);
+
+        function selectTaxRegime(rawCode) {
+            if (!rawCode) return;
+            const str = String(rawCode).trim();
+            const match = str.match(/\b(\d{3})\b/);
+            const code = match ? match[1] : str;
+            const select = document.getElementById('tax_regime');
+
+            const exists = Array.from(select.options).some(opt => opt.value === code);
+            if (!exists) {
+                const opt = document.createElement('option');
+                opt.value = code;
+                opt.textContent = TAX_REGIMES[code] ? `${code} - ${TAX_REGIMES[code]}` : `${code} - Código SAT`;
+                select.appendChild(opt);
+            }
+            select.value = code;
+        }
+
+        function renderDetectedRegimes(regimes) {
+            const box = document.getElementById('detected-regimes-box');
+            const list = document.getElementById('detected-regimes-list');
+            list.replaceChildren();
+
+            const uniqueCodes = [...new Set(
+                (Array.isArray(regimes) ? regimes : [])
+                    .map(r => {
+                        const m = String(r).trim().match(/\b(\d{3})\b/);
+                        return m ? m[1] : String(r).trim();
+                    })
+                    .filter(Boolean)
+            )];
+
+            if (uniqueCodes.length <= 1) {
+                box.classList.add('hidden');
+                return;
+            }
+
+            uniqueCodes.forEach(code => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'px-2 py-0.5 rounded-md border border-indigo-200 bg-indigo-50 text-indigo-800 hover:bg-indigo-100 font-medium';
+                btn.textContent = TAX_REGIMES[code] ? `${code} · ${TAX_REGIMES[code]}` : code;
+                btn.addEventListener('click', () => selectTaxRegime(code));
+                list.appendChild(btn);
+            });
+
+            box.classList.remove('hidden');
+        }
+
         document.getElementById('btn-parse-csf').addEventListener('click', async () => {
             const btn = document.getElementById('btn-parse-csf');
             const fileInput = document.getElementById('csf_pdf');
@@ -184,9 +279,9 @@
                 const isJson = res.headers.get('content-type')?.includes('application/json');
                 const json = isJson ? await res.json() : null;
 
-                if (!res.ok || !json?.ok) {
+                if (!res.ok || !(json?.ok || json?.success)) {
                     const validationError = json?.errors ? Object.values(json.errors).flat()[0] : null;
-                    const msg = validationError || json?.message || (res.status === 419
+                    const msg = validationError || json?.message || json?.error || (res.status === 419
                         ? 'Tu sesión expiró. Recarga la página e intenta de nuevo.'
                         : 'Error al procesar el PDF.');
                     throw new Error(msg);
@@ -197,12 +292,22 @@
                 if (d.id_cif) document.getElementById('id_cif').value = d.id_cif;
                 if (d.legal_name) document.getElementById('legal_name').value = d.legal_name;
                 if (d.capital_regime) document.getElementById('capital_regime').value = d.capital_regime;
-                if (d.tax_regime) document.getElementById('tax_regime').value = d.tax_regime;
+
+                const primaryRegime = d.tax_regime || (Array.isArray(d.detected_regimes) ? d.detected_regimes[0] : null);
+                if (primaryRegime) selectTaxRegime(primaryRegime);
+                renderDetectedRegimes(d.detected_regimes);
+
                 if (d.postal_code) document.getElementById('postal_code').value = d.postal_code;
                 if (d.fiscal_address) document.getElementById('fiscal_address').value = d.fiscal_address;
 
-                feedback.textContent = 'Datos extraídos correctamente. Verifica la información y haz clic en Guardar Datos Fiscales.';
-                feedback.className = 'text-xs text-green-700 font-medium';
+                const statusInfo = d.padron_status ? ` (Estatus en padrón: ${d.padron_status})` : '';
+                if (d.is_padron_active === false) {
+                    feedback.textContent = `Datos extraídos${statusInfo}. Verifica el estatus fiscal, los espacios y haz clic en Guardar Datos Fiscales.`;
+                    feedback.className = 'text-xs text-amber-700 font-medium';
+                } else {
+                    feedback.textContent = `Datos extraídos correctamente${statusInfo}. Revisa espacios y ortografía antes de hacer clic en Guardar Datos Fiscales.`;
+                    feedback.className = 'text-xs text-green-700 font-medium';
+                }
             } catch (err) {
                 feedback.textContent = err.message || 'No se pudo procesar el archivo.';
                 feedback.className = 'text-xs text-red-600';
