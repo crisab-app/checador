@@ -47,4 +47,9 @@ class Attendance extends Model
     {
         return $this->belongsTo(Branch::class);
     }
+    public function company()
+        {
+            return $this->belongsTo(Company::class);
+        }
+
 }

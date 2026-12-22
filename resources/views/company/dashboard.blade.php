@@ -9,7 +9,11 @@
                     ID: <span class="font-mono">{{ $company->visual_id }}</span> · Plan: <span class="uppercase font-semibold">{{ $company->billing_plan }}</span> · Zona horaria: {{ $company->timezone }}
                 </p>
             </div>
-            <div class="flex gap-2">
+            <div class="flex flex-wrap gap-2">
+                <a href="{{ route('company.reports.index') }}"
+                   class="px-4 py-2 bg-white border border-gray-300 text-gray-700 text-sm font-medium rounded-md hover:bg-gray-50">
+                    Reportes
+                </a>
                 <a href="{{ route('company.branches.index') }}"
                    class="px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-md hover:bg-indigo-700">
                     Sucursales y GPS
@@ -36,7 +40,7 @@
                 </div>
                 <div class="bg-white p-5 rounded-xl border border-gray-200 shadow-sm">
                     <p class="text-xs uppercase text-gray-500 font-semibold">Sucursales (Geocercas)</p>
-                    <p class="text-2xl font-bold text-gray-900 mt-1">{{ $branchesCount }}</p>
+                    <p class="text-2xl font-bold text-gray-900 mt-1">{{ $branchesCount ?? 0 }}</p>
                 </div>
                 <div class="bg-white p-5 rounded-xl border border-gray-200 shadow-sm">
                     <p class="text-xs uppercase text-gray-500 font-semibold">Facturación CFDI 4.0</p>
@@ -67,9 +71,10 @@
                             </label>
                             <input id="csf_pdf" name="csf_pdf" type="file" accept="application/pdf"
                                 class="mt-1 block w-full text-sm text-gray-700 file:mr-4 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-indigo-600 file:text-white hover:file:bg-indigo-700">
+                            <x-input-error :messages="$errors->get('csf_pdf')" class="mt-1" />
                         </div>
                         <button type="button" id="btn-parse-csf"
-                            class="px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-md hover:bg-indigo-700">
+                            class="px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-md hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed">
                             Extraer datos del PDF
                         </button>
                     </div>
@@ -87,6 +92,7 @@
                             <x-input-label for="id_cif" value="idCIF" />
                             <x-text-input id="id_cif" name="id_cif" type="text" class="mt-1 block w-full"
                                 :value="old('id_cif', $company->id_cif)" />
+                            <x-input-error :messages="$errors->get('id_cif')" class="mt-1" />
                         </div>
 
                         <div class="md:col-span-2">
@@ -100,6 +106,7 @@
                             <x-input-label for="capital_regime" value="Régimen Capital" />
                             <x-text-input id="capital_regime" name="capital_regime" type="text" class="mt-1 block w-full"
                                 :value="old('capital_regime', $company->capital_regime)" />
+                            <x-input-error :messages="$errors->get('capital_regime')" class="mt-1" />
                         </div>
 
                         <div>
@@ -118,11 +125,13 @@
 
                         <div>
                             <x-input-label for="cfdi_use" value="Uso de CFDI *" />
-                            <select id="cfdi_use" name="cfdi_use" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm text-sm">
+                            <select id="cfdi_use" name="cfdi_use"
+                                class="mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm text-sm">
                                 <option value="G03" @selected(old('cfdi_use', $company->cfdi_use) === 'G03')>G03 - Gastos en general</option>
                                 <option value="G01" @selected(old('cfdi_use', $company->cfdi_use) === 'G01')>G01 - Adquisición de mercancías</option>
                                 <option value="S01" @selected(old('cfdi_use', $company->cfdi_use) === 'S01')>S01 - Sin efectos fiscales</option>
                             </select>
+                            <x-input-error :messages="$errors->get('cfdi_use')" class="mt-1" />
                         </div>
 
                         <div class="md:col-span-2">
@@ -143,6 +152,7 @@
 
     <script>
         document.getElementById('btn-parse-csf').addEventListener('click', async () => {
+            const btn = document.getElementById('btn-parse-csf');
             const fileInput = document.getElementById('csf_pdf');
             const feedback = document.getElementById('csf-feedback');
 
@@ -155,22 +165,34 @@
             const formData = new FormData();
             formData.append('csf_pdf', fileInput.files[0]);
 
+            const originalText = btn.textContent;
+            btn.disabled = true;
+            btn.textContent = 'Extrayendo...';
             feedback.textContent = 'Leyendo Constancia de Situación Fiscal...';
             feedback.className = 'text-xs text-indigo-700';
 
             try {
                 const res = await fetch('{{ route('company.fiscal.parse') }}', {
                     method: 'POST',
-                    headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' },
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': '{{ csrf_token() }}'
+                    },
                     body: formData
                 });
-                const json = await res.json();
 
-                if (!res.ok || !json.ok) {
-                    throw new Error(json.message || 'Error al procesar el PDF.');
+                const isJson = res.headers.get('content-type')?.includes('application/json');
+                const json = isJson ? await res.json() : null;
+
+                if (!res.ok || !json?.ok) {
+                    const validationError = json?.errors ? Object.values(json.errors).flat()[0] : null;
+                    const msg = validationError || json?.message || (res.status === 419
+                        ? 'Tu sesión expiró. Recarga la página e intenta de nuevo.'
+                        : 'Error al procesar el PDF.');
+                    throw new Error(msg);
                 }
 
-                const d = json.data;
+                const d = json.data || {};
                 if (d.rfc) document.getElementById('rfc').value = d.rfc;
                 if (d.id_cif) document.getElementById('id_cif').value = d.id_cif;
                 if (d.legal_name) document.getElementById('legal_name').value = d.legal_name;
@@ -182,8 +204,11 @@
                 feedback.textContent = 'Datos extraídos correctamente. Verifica la información y haz clic en Guardar Datos Fiscales.';
                 feedback.className = 'text-xs text-green-700 font-medium';
             } catch (err) {
-                feedback.textContent = err.message;
+                feedback.textContent = err.message || 'No se pudo procesar el archivo.';
                 feedback.className = 'text-xs text-red-600';
+            } finally {
+                btn.disabled = false;
+                btn.textContent = originalText;
             }
         });
     </script>

@@ -11,6 +11,7 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Superadmin\CompanyController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\Company\ReportController;
 
 Route::get('/', function () {
     return view('welcome');
@@ -80,6 +81,12 @@ Route::middleware(['auth', 'active.account', 'role:Admin Empresa'])
 
         Route::get('/kiosco', [KioskController::class, 'index'])->name('kiosk.index');
         Route::post('/kiosco/registrar', [KioskController::class, 'checkIn'])->name('kiosk.checkin');
+
+        Route::get('/reportes', [ReportController::class, 'index'])->name('reports.index');
+        Route::get('/reportes/dia', [ReportController::class, 'daily'])->name('reports.daily');
+        Route::get('/reportes/bitacora', [ReportController::class, 'log'])->name('reports.log');
+        Route::get('/reportes/exportar/resumen', [ReportController::class, 'exportSummary'])->name('reports.export.summary');
+        Route::get('/reportes/exportar/detalle', [ReportController::class, 'exportDetail'])->name('reports.export.detail');
     });
 
 // Zona exclusiva Empleado (Checador Móvil GPS)
