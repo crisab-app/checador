@@ -40,10 +40,11 @@ class DashboardController extends Controller
             $file = $request->file('csf_pdf');
             $company = Auth::user()->company;
 
+            // Parsear antes de almacenar para no sobrescribir csf_path si el PDF falla
+            $data = $parser->parse($file->getRealPath());
+
             $path = $file->store('csf', 'local');
             $company->update(['csf_path' => $path]);
-
-            $data = $parser->parse($file->getRealPath());
 
             return response()->json([
                 'success' => true,
@@ -59,6 +60,11 @@ class DashboardController extends Controller
 
     public function updateFiscal(Request $request): RedirectResponse
     {
+        $request->merge([
+            'rfc' => mb_strtoupper(trim((string) $request->input('rfc')), 'UTF-8'),
+            'capital_regime' => mb_strtoupper(trim((string) $request->input('capital_regime')), 'UTF-8'),
+        ]);
+
         $validated = $request->validate([
             'rfc' => ['required', 'string', 'max:13'],
             'id_cif' => ['nullable', 'string', 'max:30'],
@@ -78,8 +84,8 @@ class DashboardController extends Controller
         $company = Auth::user()->company;
         $company->update($validated);
 
-        return redirect()
-            ->to(route('profile.edit') . '#datos-fiscales')
+        return back()
+            ->with('status', 'Datos fiscales guardados correctamente.')
             ->with('fiscal_status', 'Datos fiscales guardados correctamente.');
     }
 }
