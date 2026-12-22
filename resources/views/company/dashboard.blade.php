@@ -26,6 +26,19 @@
         $selectedTaxRegime = preg_match('/\b(\d{3})\b/', $rawTaxRegime, $match)
             ? $match[1]
             : trim($rawTaxRegime);
+
+        $padronStatus = strtoupper(trim((string) old('padron_status', $company->padron_status ?? '')));
+        if ($padronStatus === '' && isset($company->is_padron_active)) {
+            $padronStatus = $company->is_padron_active ? 'ACTIVO' : 'NO ACTIVO';
+        }
+
+        $isPadronActive = match (true) {
+            old('is_padron_active') !== null => filter_var(old('is_padron_active'), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE),
+            $padronStatus === 'ACTIVO' => true,
+            $padronStatus !== '' => false,
+            isset($company->is_padron_active) => (bool) $company->is_padron_active,
+            default => null,
+        };
     @endphp
 
     <x-slot name="header">
@@ -76,6 +89,11 @@
                     <p class="text-sm font-semibold mt-2 {{ $company->rfc ? 'text-green-700' : 'text-amber-600' }}">
                         {{ $company->rfc ? 'RFC registrado: ' . $company->rfc : 'Pendiente subir CSF' }}
                     </p>
+                    @if ($isPadronActive !== null)
+                        <span class="inline-flex items-center mt-1.5 px-2 py-0.5 text-[11px] font-semibold rounded-full {{ $isPadronActive ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800' }}">
+                            Padrón: {{ $padronStatus !== '' ? $padronStatus : ($isPadronActive ? 'ACTIVO' : 'NO ACTIVO') }}
+                        </span>
+                    @endif
                 </div>
             </div>
 
@@ -132,10 +150,25 @@
                         </div>
 
                         <div>
-                            <x-input-label for="capital_regime" value="Régimen Capital" />
-                            <x-text-input id="capital_regime" name="capital_regime" type="text" class="mt-1 block w-full"
-                                :value="old('capital_regime', $company->capital_regime)" />
-                            <x-input-error :messages="$errors->get('capital_regime')" class="mt-1" />
+                            <x-input-label value="Estatus en el padrón (SAT)" />
+                            <input type="hidden" id="padron_status" name="padron_status" value="{{ $padronStatus }}">
+                            <input type="hidden" id="is_padron_active" name="is_padron_active" value="{{ $isPadronActive === null ? '' : ($isPadronActive ? '1' : '0') }}">
+
+                            <div id="padron-status-box"
+                                class="mt-1 flex items-center justify-between gap-2 px-3 py-2 rounded-md border text-sm font-medium shadow-sm {{ $isPadronActive === true ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : ($isPadronActive === false ? 'bg-red-50 border-red-200 text-red-800' : 'bg-gray-50 border-gray-300 text-gray-500') }}">
+                                <div class="flex items-center gap-2 min-w-0">
+                                    <span id="padron-status-dot"
+                                        class="w-2.5 h-2.5 rounded-full shrink-0 {{ $isPadronActive === true ? 'bg-emerald-500' : ($isPadronActive === false ? 'bg-red-500' : 'bg-gray-400') }}"></span>
+                                    <span id="padron-status-text" class="truncate">
+                                        {{ $padronStatus !== '' ? $padronStatus : 'Pendiente extraer de la CSF' }}
+                                    </span>
+                                </div>
+                                <span id="padron-status-badge"
+                                    class="{{ $isPadronActive === null ? 'hidden' : 'shrink-0 px-2 py-0.5 text-[11px] font-semibold rounded-full ' . ($isPadronActive ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800') }}">
+                                    {{ $isPadronActive === true ? 'Activo' : ($isPadronActive === false ? 'No activo' : '') }}
+                                </span>
+                            </div>
+                            <x-input-error :messages="$errors->get('padron_status')" class="mt-1" />
                         </div>
 
                         <div>
@@ -197,6 +230,49 @@
 
     <script>
         const TAX_REGIMES = @json($taxRegimes);
+
+        function updatePadronStatus(rawStatus, rawIsActive) {
+            const statusInput = document.getElementById('padron_status');
+            const activeInput = document.getElementById('is_padron_active');
+            const box = document.getElementById('padron-status-box');
+            const dot = document.getElementById('padron-status-dot');
+            const text = document.getElementById('padron-status-text');
+            const badge = document.getElementById('padron-status-badge');
+
+            const status = rawStatus ? String(rawStatus).trim().toUpperCase() : '';
+            let isActive = null;
+
+            if (typeof rawIsActive === 'boolean') {
+                isActive = rawIsActive;
+            } else if (status === 'ACTIVO') {
+                isActive = true;
+            } else if (status !== '') {
+                isActive = false;
+            }
+
+            statusInput.value = status;
+            activeInput.value = isActive === null ? '' : (isActive ? '1' : '0');
+
+            if (isActive === true) {
+                box.className = 'mt-1 flex items-center justify-between gap-2 px-3 py-2 rounded-md border text-sm font-medium shadow-sm bg-emerald-50 border-emerald-200 text-emerald-800';
+                dot.className = 'w-2.5 h-2.5 rounded-full shrink-0 bg-emerald-500';
+                text.textContent = status || 'ACTIVO';
+                badge.className = 'shrink-0 px-2 py-0.5 text-[11px] font-semibold rounded-full bg-emerald-100 text-emerald-800';
+                badge.textContent = 'Activo';
+            } else if (isActive === false) {
+                box.className = 'mt-1 flex items-center justify-between gap-2 px-3 py-2 rounded-md border text-sm font-medium shadow-sm bg-red-50 border-red-200 text-red-800';
+                dot.className = 'w-2.5 h-2.5 rounded-full shrink-0 bg-red-500';
+                text.textContent = status || 'NO ACTIVO';
+                badge.className = 'shrink-0 px-2 py-0.5 text-[11px] font-semibold rounded-full bg-red-100 text-red-800';
+                badge.textContent = 'No activo';
+            } else {
+                box.className = 'mt-1 flex items-center justify-between gap-2 px-3 py-2 rounded-md border text-sm font-medium shadow-sm bg-gray-50 border-gray-300 text-gray-500';
+                dot.className = 'w-2.5 h-2.5 rounded-full shrink-0 bg-gray-400';
+                text.textContent = 'Pendiente extraer de la CSF';
+                badge.className = 'hidden';
+                badge.textContent = '';
+            }
+        }
 
         function selectTaxRegime(rawCode) {
             if (!rawCode) return;
@@ -291,7 +367,7 @@
                 if (d.rfc) document.getElementById('rfc').value = d.rfc;
                 if (d.id_cif) document.getElementById('id_cif').value = d.id_cif;
                 if (d.legal_name) document.getElementById('legal_name').value = d.legal_name;
-                if (d.capital_regime) document.getElementById('capital_regime').value = d.capital_regime;
+                updatePadronStatus(d.padron_status, d.is_padron_active);
 
                 const primaryRegime = d.tax_regime || (Array.isArray(d.detected_regimes) ? d.detected_regimes[0] : null);
                 if (primaryRegime) selectTaxRegime(primaryRegime);
