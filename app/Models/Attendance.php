@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Attendance extends Model
 {
@@ -13,6 +14,13 @@ class Attendance extends Model
         'type',
         'method',
         'confidence',
+        'latitude',
+        'longitude',
+        'accuracy_meters',
+        'distance_meters',
+        'is_within_geofence',
+        'is_remote',
+        'notes',
         'checked_at',
     ];
 
@@ -21,15 +29,21 @@ class Attendance extends Model
         return [
             'checked_at' => 'datetime',
             'confidence' => 'float',
+            'latitude' => 'float',
+            'longitude' => 'float',
+            'accuracy_meters' => 'float',
+            'distance_meters' => 'integer',
+            'is_within_geofence' => 'boolean',
+            'is_remote' => 'boolean',
         ];
     }
 
-    public function user()
+    public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
     }
 
-    public function branch()
+    public function branch(): BelongsTo
     {
         return $this->belongsTo(Branch::class);
     }

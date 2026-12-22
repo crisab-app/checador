@@ -10,6 +10,7 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Superadmin\CompanyController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\Employee\CheckInController as EmployeeCheckInController;
 
 Route::get('/', function () {
     return view('welcome');
@@ -24,6 +25,9 @@ Route::get('/dashboard', function () {
 
     if ($user->hasRole('Admin Empresa')) {
         return redirect()->route('company.dashboard');
+    }
+    if ($user->hasRole('Empleado')) {
+        return redirect()->route('employee.checkin.index');
     }
 
     return view('dashboard');
@@ -75,6 +79,15 @@ Route::middleware(['auth', 'active.account', 'role:Admin Empresa'])
 
         Route::get('/kiosco', [KioskController::class, 'index'])->name('kiosk.index');
         Route::post('/kiosco/registrar', [KioskController::class, 'checkIn'])->name('kiosk.checkin');
+    });
+
+// Zona exclusiva Empleado (Checador Móvil GPS)
+Route::middleware(['auth', 'active.account', 'role:Empleado'])
+    ->prefix('empleado')
+    ->name('employee.')
+    ->group(function () {
+        Route::get('/checar', [EmployeeCheckInController::class, 'index'])->name('checkin.index');
+        Route::post('/checar', [EmployeeCheckInController::class, 'store'])->name('checkin.store');
     });
 
 Route::middleware('guest')->group(function () {
