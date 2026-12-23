@@ -11,6 +11,12 @@ use Illuminate\View\View;
 
 class CheckInController extends Controller
 {
+    /**
+     * Precisión GPS máxima aceptada (en metros) cuando la geocerca es obligatoria.
+     * Bloquea ubicaciones aproximadas por IP/WiFi (ej. > 1,000 m) sin afectar celulares en interiores.
+     */
+    private const MAX_GPS_ACCURACY_METERS = 200;
+
     public function index(): View
     {
         $employee = Auth::user()->load(['company', 'branch']);
@@ -27,12 +33,16 @@ class CheckInController extends Controller
         $hasFaceDescriptor = is_array($employee->face_descriptor)
             && count($employee->face_descriptor) === 128;
 
+        $requiresGeofence = !$employee->allow_remote_checkin
+            && (!$branch || (bool) $branch->require_geofence);
+
         return view('employee.checkin.index', compact(
             'employee',
             'branch',
             'todayAttendances',
             'nextType',
-            'hasFaceDescriptor'
+            'hasFaceDescriptor',
+            'requiresGeofence'
         ));
     }
 
@@ -41,15 +51,15 @@ class CheckInController extends Controller
         $employee = Auth::user()->load(['company', 'branch']);
 
         $validated = $request->validate([
-            'latitude' => ['required', 'numeric', 'between:-90,90'],
-            'longitude' => ['required', 'numeric', 'between:-180,180'],
+            'latitude' => ['nullable', 'numeric', 'between:-90,90'],
+            'longitude' => ['nullable', 'numeric', 'between:-180,180'],
             'accuracy_meters' => ['nullable', 'numeric', 'min:0'],
             'notes' => ['nullable', 'string', 'max:255'],
             'face_verified' => ['nullable', 'boolean'],
             'confidence' => ['nullable', 'numeric', 'min:0', 'max:100'],
         ], [
-            'latitude.required' => 'No se pudo obtener tu ubicación GPS. Activa la ubicación e intenta de nuevo.',
-            'longitude.required' => 'No se pudo obtener tu ubicación GPS. Activa la ubicación e intenta de nuevo.',
+            'latitude.numeric' => 'Las coordenadas GPS recibidas no son válidas.',
+            'longitude.numeric' => 'Las coordenadas GPS recibidas no son válidas.',
         ]);
 
         // Exigir verificación facial si el empleado ya tiene descriptor registrado
@@ -80,47 +90,84 @@ class CheckInController extends Controller
             ], 429);
         }
 
-        $lat = (float) $validated['latitude'];
-        $lng = (float) $validated['longitude'];
         $branch = $employee->branch;
+
+        $hasUserCoords = isset($validated['latitude'], $validated['longitude'])
+            && $validated['latitude'] !== ''
+            && $validated['longitude'] !== '';
+
+        $lat = $hasUserCoords ? (float) $validated['latitude'] : null;
+        $lng = $hasUserCoords ? (float) $validated['longitude'] : null;
+        $accuracyMeters = isset($validated['accuracy_meters']) && $validated['accuracy_meters'] !== ''
+            ? (float) $validated['accuracy_meters']
+            : null;
+
+        $hasBranchCoords = $branch
+            && $branch->latitude !== null
+            && $branch->longitude !== null;
+
+        $radius = $branch ? (int) ($branch->geofence_radius_meters ?: 100) : 100;
 
         $distanceMeters = null;
         $isWithinGeofence = null;
 
-        if ($branch && $branch->latitude !== null && $branch->longitude !== null) {
+        if ($hasBranchCoords && $hasUserCoords) {
             $distanceMeters = $this->calculateDistanceMeters(
                 $lat,
                 $lng,
-                $branch->latitude,
-                $branch->longitude
+                (float) $branch->latitude,
+                (float) $branch->longitude
             );
-            $radius = $branch->geofence_radius_meters ?: 100;
             $isWithinGeofence = $distanceMeters <= $radius;
         }
 
-        // Validar geocerca si el empleado NO tiene permiso de checado remoto
-        if (!$employee->allow_remote_checkin) {
-            if ($branch && $branch->require_geofence) {
-                if ($branch->latitude === null || $branch->longitude === null) {
-                    return response()->json([
-                        'ok' => false,
-                        'message' => "La sucursal {$branch->name} aún no tiene coordenadas GPS configuradas. Contacta a tu administrador.",
-                    ], 422);
-                }
+        // Regla definida exclusivamente por el Administrador en BD:
+        // Obligatoria si el empleado NO es remoto y (no tiene sucursal o su sucursal exige geocerca).
+        $mustEnforceGeofence = !$employee->allow_remote_checkin
+            && (!$branch || (bool) $branch->require_geofence);
 
-                if (!$isWithinGeofence) {
-                    $radius = $branch->geofence_radius_meters ?: 100;
+        if ($mustEnforceGeofence) {
+            if (!$branch) {
+                return response()->json([
+                    'ok' => false,
+                    'message' => 'No tienes una sucursal asignada. Solicita a tu administrador asignarte una sucursal o habilitar el checado sin geocerca.',
+                ], 422);
+            }
 
-                    return response()->json([
-                        'ok' => false,
-                        'distance_meters' => $distanceMeters,
-                        'message' => "Estás fuera del rango permitido de {$branch->name} (a {$distanceMeters}m; el límite es {$radius}m).",
-                    ], 422);
-                }
+            if (!$hasBranchCoords) {
+                return response()->json([
+                    'ok' => false,
+                    'message' => "La sucursal {$branch->name} aún no tiene coordenadas GPS configuradas. Contacta a tu administrador.",
+                ], 422);
+            }
+
+            if (!$hasUserCoords) {
+                return response()->json([
+                    'ok' => false,
+                    'message' => "No se pudo obtener tu ubicación GPS. Activa la ubicación para registrar tu asistencia en {$branch->name}.",
+                ], 422);
+            }
+
+            if ($accuracyMeters !== null && $accuracyMeters > self::MAX_GPS_ACCURACY_METERS) {
+                return response()->json([
+                    'ok' => false,
+                    'accuracy_meters' => (int) round($accuracyMeters),
+                    'message' => 'La señal GPS es muy imprecisa (' . round($accuracyMeters) . ' m). Activa la ubicación exacta desde tu celular e intenta de nuevo.',
+                ], 422);
+            }
+
+            if ($isWithinGeofence === false) {
+                return response()->json([
+                    'ok' => false,
+                    'distance_meters' => $distanceMeters,
+                    'message' => "Estás fuera del rango permitido de {$branch->name} (a {$distanceMeters} m; el límite es {$radius} m).",
+                ], 422);
             }
         }
 
-        $isRemote = $employee->allow_remote_checkin && ($isWithinGeofence !== true);
+        // Se marca como remoto si el empleado tiene permiso remoto o checó fuera del radio permitido
+        $isRemote = ((bool) $employee->allow_remote_checkin && $isWithinGeofence !== true)
+            || ($isWithinGeofence === false);
 
         // Determinar automáticamente Entrada ('in') o Salida ('out')
         $lastToday = Attendance::where('user_id', $employee->id)
@@ -139,7 +186,7 @@ class CheckInController extends Controller
             'confidence' => $hasFaceDescriptor ? $confidence : null,
             'latitude' => $lat,
             'longitude' => $lng,
-            'accuracy_meters' => isset($validated['accuracy_meters']) ? (float) $validated['accuracy_meters'] : null,
+            'accuracy_meters' => $accuracyMeters,
             'distance_meters' => $distanceMeters,
             'is_within_geofence' => $isWithinGeofence,
             'is_remote' => $isRemote,
@@ -174,6 +221,7 @@ class CheckInController extends Controller
             + cos(deg2rad($lat1)) * cos(deg2rad($lat2))
             * sin($dLon / 2) * sin($dLon / 2);
 
+        $a = min(1.0, max(0.0, $a));
         $c = 2 * atan2(sqrt($a), sqrt(1 - $a));
 
         return (int) round($earthRadius * $c);

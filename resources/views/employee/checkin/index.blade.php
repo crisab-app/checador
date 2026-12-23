@@ -1,4 +1,17 @@
 <x-app-layout>
+    @php
+        $requiresGeofence = $requiresGeofence
+            ?? (!$employee->allow_remote_checkin && (!$branch || (bool) $branch->require_geofence));
+
+        $modeBadgeText = $employee->allow_remote_checkin
+            ? 'Campo / Remoto'
+            : ($requiresGeofence ? 'Geocerca' : 'Geocerca opcional');
+
+        $modeBadgeClass = $requiresGeofence
+            ? 'bg-gray-100 text-gray-700'
+            : 'bg-indigo-100 text-indigo-800';
+    @endphp
+
     <x-slot name="header">
         <div class="flex items-center justify-between">
             <div>
@@ -9,8 +22,8 @@
                     {{ $employee->company->name }} &middot; {{ $branch?->name ?? 'Sin sucursal fija' }}
                 </p>
             </div>
-            <span class="px-2.5 py-1 text-xs font-semibold rounded-full {{ $employee->allow_remote_checkin ? 'bg-indigo-100 text-indigo-800' : 'bg-gray-100 text-gray-700' }}">
-                {{ $employee->allow_remote_checkin ? 'Campo / Remoto' : 'Geocerca' }}
+            <span class="px-2.5 py-1 text-xs font-semibold rounded-full {{ $modeBadgeClass }}">
+                {{ $modeBadgeText }}
             </span>
         </div>
     </x-slot>
@@ -46,14 +59,17 @@
                     </div>
                 @else
                     <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-left text-xs text-amber-800">
-                        Aún no tienes rostro registrado en tu expediente. Esta checada se validará únicamente con GPS.
+                        Aún no tienes rostro registrado en tu expediente.
+                        {{ $requiresGeofence ? 'Esta checada se validará únicamente con GPS.' : 'Podrás registrar tu entrada y salida sin validación facial.' }}
                     </div>
                 @endif
 
                 {{-- ESTADO DEL GPS --}}
                 <div id="gps-box" class="p-3.5 rounded-xl bg-gray-50 border border-gray-200 text-left text-xs space-y-1">
                     <div class="flex items-center justify-between">
-                        <span class="font-semibold text-gray-700">Ubicación GPS</span>
+                        <span class="font-semibold text-gray-700">
+                            Ubicación GPS {{ $requiresGeofence ? '(obligatoria)' : '(opcional)' }}
+                        </span>
                         <button type="button" id="btn-refresh-gps" class="text-indigo-600 font-semibold hover:underline">
                             Actualizar
                         </button>
@@ -143,10 +159,14 @@
 
     <script>
         document.addEventListener('DOMContentLoaded', () => {
-            const branchLat = @json($branch?->latitude);
-            const branchLng = @json($branch?->longitude);
-            const branchRadius = @json($branch?->geofence_radius_meters ?? 100);
-            const requireGeofence = @json((bool) ($branch?->require_geofence ?? false));
+            const MAX_GPS_ACCURACY_METERS = 200;
+
+            const hasBranch = @json((bool) $branch);
+            const branchName = @json($branch?->name ?? 'tu sucursal');
+            const branchLat = @json($branch?->latitude !== null ? (float) $branch->latitude : null);
+            const branchLng = @json($branch?->longitude !== null ? (float) $branch->longitude : null);
+            const branchRadius = @json((int) ($branch?->geofence_radius_meters ?: 100));
+            const requiresGeofence = @json((bool) $requiresGeofence);
             const allowRemote = @json((bool) $employee->allow_remote_checkin);
             const hasFaceDescriptor = @json($hasFaceDescriptor);
             const employeeDescriptor = @json($hasFaceDescriptor ? $employee->face_descriptor : null);
@@ -166,6 +186,7 @@
 
             let currentCoords = null;
             let gpsReady = false;
+            let gpsFallbackTimer = null;
             let faceVerified = !hasFaceDescriptor;
             let faceConfidence = null;
 
@@ -201,25 +222,73 @@
                 const a = Math.sin(dLat / 2) ** 2 +
                           Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
                           Math.sin(dLon / 2) ** 2;
-                return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+                const clampedA = Math.min(1, Math.max(0, a));
+                return Math.round(R * 2 * Math.atan2(Math.sqrt(clampedA), Math.sqrt(1 - clampedA)));
             }
 
             // 3. Obtener GPS
             function requestLocation() {
+                if (gpsFallbackTimer) {
+                    clearTimeout(gpsFallbackTimer);
+                    gpsFallbackTimer = null;
+                }
+
+                currentCoords = null;
                 gpsReady = false;
                 syncButtonState();
-                gpsStatusEl.textContent = 'Obteniendo tu ubicación...';
                 gpsDistanceEl.classList.add('hidden');
                 gpsBoxEl.className = 'p-3.5 rounded-xl bg-gray-50 border border-gray-200 text-left text-xs space-y-1';
 
-                if (!navigator.geolocation) {
-                    gpsStatusEl.textContent = 'Tu navegador no soporta geolocalización.';
+                // Si la geocerca es obligatoria, validar configuración de sucursal primero
+                if (requiresGeofence && !hasBranch) {
+                    gpsStatusEl.textContent = 'No tienes una sucursal asignada. Solicita a tu administrador asignarte una sucursal o habilitar el checado sin geocerca.';
                     gpsBoxEl.className = 'p-3.5 rounded-xl bg-red-50 border border-red-200 text-left text-xs space-y-1';
                     return;
                 }
 
+                if (requiresGeofence && (branchLat === null || branchLng === null)) {
+                    gpsStatusEl.textContent = `La sucursal ${branchName} aún no tiene coordenadas GPS configuradas. Contacta a tu administrador.`;
+                    gpsBoxEl.className = 'p-3.5 rounded-xl bg-red-50 border border-red-200 text-left text-xs space-y-1';
+                    return;
+                }
+
+                if (!navigator.geolocation) {
+                    if (requiresGeofence) {
+                        gpsStatusEl.textContent = 'Tu navegador no soporta geolocalización.';
+                        gpsBoxEl.className = 'p-3.5 rounded-xl bg-red-50 border border-red-200 text-left text-xs space-y-1';
+                        gpsReady = false;
+                    } else {
+                        gpsStatusEl.textContent = 'Tu navegador no soporta GPS, pero puedes registrar tu entrada o salida sin geocerca.';
+                        gpsBoxEl.className = 'p-3.5 rounded-xl bg-indigo-50 border border-indigo-200 text-left text-xs space-y-1';
+                        gpsReady = true;
+                    }
+                    syncButtonState();
+                    return;
+                }
+
+                gpsStatusEl.textContent = requiresGeofence
+                    ? 'Obteniendo tu ubicación...'
+                    : 'Obteniendo tu ubicación opcional...';
+
+                // En modo opcional, no dejar esperando al empleado si el GPS tarda en responder
+                if (!requiresGeofence) {
+                    gpsFallbackTimer = setTimeout(() => {
+                        if (!currentCoords) {
+                            gpsReady = true;
+                            gpsStatusEl.textContent = 'Ubicación opcional aún cargando. Puedes checar ahora o esperar unos segundos para adjuntar GPS.';
+                            gpsBoxEl.className = 'p-3.5 rounded-xl bg-indigo-50 border border-indigo-200 text-left text-xs space-y-1';
+                            syncButtonState();
+                        }
+                    }, 3500);
+                }
+
                 navigator.geolocation.getCurrentPosition(
                     (pos) => {
+                        if (gpsFallbackTimer) {
+                            clearTimeout(gpsFallbackTimer);
+                            gpsFallbackTimer = null;
+                        }
+
                         currentCoords = {
                             latitude: pos.coords.latitude,
                             longitude: pos.coords.longitude,
@@ -227,6 +296,16 @@
                         };
 
                         gpsStatusEl.textContent = `GPS listo (precisión ±${currentCoords.accuracy_meters} m).`;
+
+                        // Bloquear lecturas demasiado imprecisas cuando la geocerca es obligatoria
+                        if (requiresGeofence && currentCoords.accuracy_meters > MAX_GPS_ACCURACY_METERS) {
+                            gpsDistanceEl.classList.remove('hidden');
+                            gpsDistanceEl.textContent = `Señal GPS muy imprecisa (±${currentCoords.accuracy_meters} m; máximo ${MAX_GPS_ACCURACY_METERS} m). Activa ubicación exacta en tu celular y toca "Actualizar".`;
+                            gpsBoxEl.className = 'p-3.5 rounded-xl bg-red-50 border border-red-200 text-left text-xs space-y-1';
+                            gpsReady = false;
+                            syncButtonState();
+                            return;
+                        }
 
                         if (branchLat !== null && branchLng !== null) {
                             const dist = haversineMeters(
@@ -240,42 +319,56 @@
                             gpsDistanceEl.classList.remove('hidden');
 
                             if (within) {
-                                gpsDistanceEl.textContent = `Dentro de geocerca: a ${dist} m de tu sucursal (límite ${branchRadius} m).`;
+                                gpsDistanceEl.textContent = `Dentro de geocerca: a ${dist} m de ${branchName} (límite ${branchRadius} m).`;
                                 gpsBoxEl.className = 'p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-left text-xs space-y-1';
                                 gpsReady = true;
-                            } else if (allowRemote) {
-                                gpsDistanceEl.textContent = `A ${dist} m de tu sucursal. Se registrará como checado remoto.`;
-                                gpsBoxEl.className = 'p-3.5 rounded-xl bg-indigo-50 border border-indigo-200 text-left text-xs space-y-1';
-                                gpsReady = true;
-                            } else if (requireGeofence) {
-                                gpsDistanceEl.textContent = `Fuera de rango: estás a ${dist} m (límite ${branchRadius} m). Acércate a tu sucursal.`;
+                            } else if (requiresGeofence) {
+                                gpsDistanceEl.textContent = `Fuera de rango: estás a ${dist} m de ${branchName} (límite ${branchRadius} m). Acércate a tu sucursal.`;
                                 gpsBoxEl.className = 'p-3.5 rounded-xl bg-red-50 border border-red-200 text-left text-xs space-y-1';
                                 gpsReady = false;
+                            } else if (allowRemote) {
+                                gpsDistanceEl.textContent = `A ${dist} m de ${branchName}. Se registrará como checado remoto.`;
+                                gpsBoxEl.className = 'p-3.5 rounded-xl bg-indigo-50 border border-indigo-200 text-left text-xs space-y-1';
+                                gpsReady = true;
                             } else {
-                                gpsDistanceEl.textContent = `A ${dist} m de tu sucursal.`;
-                                gpsBoxEl.className = 'p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-left text-xs space-y-1';
+                                gpsDistanceEl.textContent = `A ${dist} m de ${branchName} (geocerca opcional; se guardará tu ubicación).`;
+                                gpsBoxEl.className = 'p-3.5 rounded-xl bg-indigo-50 border border-indigo-200 text-left text-xs space-y-1';
                                 gpsReady = true;
                             }
                         } else {
+                            // Solo se llega aquí cuando requiresGeofence es false
+                            gpsBoxEl.className = 'p-3.5 rounded-xl bg-indigo-50 border border-indigo-200 text-left text-xs space-y-1';
                             gpsReady = true;
                         }
 
                         syncButtonState();
                     },
                     (err) => {
-                        let msg = 'No se pudo obtener tu ubicación.';
-                        if (err.code === 1) msg = 'Permiso de ubicación denegado. Actívalo en tu navegador y toca "Actualizar".';
-                        if (err.code === 2) msg = 'Señal GPS no disponible. Intenta en un lugar con mejor recepción.';
-                        if (err.code === 3) msg = 'Tiempo de espera agotado al buscar GPS. Toca "Actualizar".';
+                        if (gpsFallbackTimer) {
+                            clearTimeout(gpsFallbackTimer);
+                            gpsFallbackTimer = null;
+                        }
 
-                        gpsStatusEl.textContent = msg;
-                        gpsBoxEl.className = 'p-3.5 rounded-xl bg-red-50 border border-red-200 text-left text-xs space-y-1';
-                        gpsReady = false;
+                        let msg = 'No se pudo obtener tu ubicación.';
+                        if (err.code === 1) msg = 'Permiso de ubicación denegado.';
+                        if (err.code === 2) msg = 'Señal GPS no disponible.';
+                        if (err.code === 3) msg = 'Tiempo de espera agotado al buscar GPS.';
+
+                        if (requiresGeofence) {
+                            gpsStatusEl.textContent = `${msg} Actívala en tu dispositivo y toca "Actualizar".`;
+                            gpsBoxEl.className = 'p-3.5 rounded-xl bg-red-50 border border-red-200 text-left text-xs space-y-1';
+                            gpsReady = false;
+                        } else {
+                            gpsStatusEl.textContent = `${msg} Puedes registrar tu entrada o salida sin ubicación GPS.`;
+                            gpsBoxEl.className = 'p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-left text-xs space-y-1';
+                            gpsReady = true;
+                        }
+
                         syncButtonState();
                     },
                     {
                         enableHighAccuracy: true,
-                        timeout: 15000,
+                        timeout: requiresGeofence ? 15000 : 10000,
                         maximumAge: 0
                     }
                 );
@@ -295,6 +388,7 @@
 
                 let stream = null;
                 let scanInterval = null;
+                let isScanning = false;
                 let faceMatcher = null;
                 let modelsLoaded = false;
 
@@ -303,6 +397,7 @@
                         clearInterval(scanInterval);
                         scanInterval = null;
                     }
+                    isScanning = false;
                     if (stream) {
                         stream.getTracks().forEach(t => t.stop());
                         stream = null;
@@ -343,31 +438,36 @@
                         faceStatusEl.textContent = 'Mira de frente a la cámara para verificar tu identidad...';
 
                         scanInterval = setInterval(async () => {
-                            if (faceVerified || videoEl.readyState !== 4) return;
+                            if (faceVerified || isScanning || videoEl.readyState !== 4) return;
+                            isScanning = true;
 
-                            const detection = await faceapi
-                                .detectSingleFace(videoEl, new faceapi.TinyFaceDetectorOptions())
-                                .withFaceLandmarks()
-                                .withFaceDescriptor();
+                            try {
+                                const detection = await faceapi
+                                    .detectSingleFace(videoEl, new faceapi.TinyFaceDetectorOptions())
+                                    .withFaceLandmarks()
+                                    .withFaceDescriptor();
 
-                            if (!detection) {
-                                faceStatusEl.textContent = 'Coloca tu rostro dentro del recuadro con buena luz...';
-                                return;
-                            }
+                                if (!detection) {
+                                    faceStatusEl.textContent = 'Coloca tu rostro dentro del recuadro con buena luz...';
+                                    return;
+                                }
 
-                            const match = faceMatcher.findBestMatch(detection.descriptor);
-                            if (match.label === employeeId) {
-                                faceConfidence = Math.round((1 - match.distance) * 100);
-                                faceVerified = true;
-                                stopCamera();
+                                const match = faceMatcher.findBestMatch(detection.descriptor);
+                                if (match.label === employeeId) {
+                                    faceConfidence = Math.round((1 - match.distance) * 100);
+                                    faceVerified = true;
+                                    stopCamera();
 
-                                cameraWrapper.classList.add('hidden');
-                                faceBoxEl.className = 'p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-left text-xs space-y-1';
-                                faceStatusEl.textContent = `Rostro verificado correctamente (coincidencia ${faceConfidence}%).`;
-                                btnRetryFace.classList.remove('hidden');
-                                syncButtonState();
-                            } else {
-                                faceStatusEl.textContent = 'El rostro no coincide con tu perfil. Intenta de nuevo con mejor iluminación.';
+                                    cameraWrapper.classList.add('hidden');
+                                    faceBoxEl.className = 'p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-left text-xs space-y-1';
+                                    faceStatusEl.textContent = `Rostro verificado correctamente (coincidencia ${faceConfidence}%).`;
+                                    btnRetryFace.classList.remove('hidden');
+                                    syncButtonState();
+                                } else {
+                                    faceStatusEl.textContent = 'El rostro no coincide con tu perfil. Intenta de nuevo con mejor iluminación.';
+                                }
+                            } finally {
+                                isScanning = false;
                             }
                         }, 1200);
                     } catch (err) {
@@ -395,7 +495,7 @@
             }
 
             btnCheckIn.addEventListener('click', async () => {
-                if (!currentCoords) {
+                if (requiresGeofence && !currentCoords) {
                     showFeedback(false, 'Primero debemos obtener tu ubicación GPS.');
                     return;
                 }
@@ -405,7 +505,7 @@
                 }
 
                 btnCheckIn.disabled = true;
-                const originalText = btnCheckIn.textContent;
+                const originalText = btnCheckIn.textContent.trim();
                 btnCheckIn.textContent = 'Registrando...';
 
                 try {
@@ -417,22 +517,26 @@
                             'X-CSRF-TOKEN': csrfToken
                         },
                         body: JSON.stringify({
-                            latitude: currentCoords.latitude,
-                            longitude: currentCoords.longitude,
-                            accuracy_meters: currentCoords.accuracy_meters,
+                            latitude: currentCoords?.latitude ?? null,
+                            longitude: currentCoords?.longitude ?? null,
+                            accuracy_meters: currentCoords?.accuracy_meters ?? null,
                             notes: notesInput.value.trim() || null,
                             face_verified: faceVerified,
                             confidence: faceConfidence
                         })
                     });
 
-                    const data = await res.json();
+                    const isJson = res.headers.get('content-type')?.includes('application/json');
+                    const data = isJson ? await res.json() : null;
 
-                    if (res.ok && data.ok) {
+                    if (res.ok && data?.ok) {
                         showFeedback(true, `${data.message} (${data.time})`);
                         setTimeout(() => window.location.reload(), 1200);
                     } else {
-                        showFeedback(false, data.message || 'No se pudo registrar la checada.');
+                        const msg = data?.message || (res.status === 419
+                            ? 'Tu sesión expiró. Recarga la página e intenta de nuevo.'
+                            : 'No se pudo registrar la checada.');
+                        showFeedback(false, msg);
                         btnCheckIn.textContent = originalText;
                         syncButtonState();
                     }
