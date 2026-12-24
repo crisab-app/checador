@@ -51,7 +51,13 @@ Route::middleware(['auth', 'active.account', 'role:Superadmin'])
         Route::post('/companies', [CompanyController::class, 'store'])->name('companies.store');
         Route::patch('/companies/{company}/toggle', [CompanyController::class, 'toggleStatus'])->name('companies.toggle');
         Route::post('/companies/parse-csf', [\App\Http\Controllers\Superadmin\CompanyController::class, 'parseCsf'])
-    ->name('companies.parse-csf');
+        ->name('companies.parse-csf');
+        Route::get('/companies/{company}/edit', [\App\Http\Controllers\Superadmin\CompanyController::class, 'edit'])
+        ->name('companies.edit');
+        Route::put('/companies/{company}', [\App\Http\Controllers\Superadmin\CompanyController::class, 'update'])
+            ->name('companies.update');
+        Route::patch('/companies/{company}/admin-password', [\App\Http\Controllers\Superadmin\CompanyController::class, 'resetAdminPassword'])
+            ->name('companies.admin-password');
     });
 
 // Zona exclusiva Administrador de Empresa

@@ -1,4 +1,8 @@
 <x-app-layout>
+    @php
+        $duplicateRfcs = $duplicateRfcs ?? collect();
+    @endphp
+
     <x-slot name="header">
         <div class="flex justify-between items-center">
             <h2 class="font-semibold text-xl text-gray-800 leading-tight">
@@ -48,14 +52,14 @@
                                 <th class="py-2 px-2">Plan / Límite</th>
                                 <th class="py-2 px-2">Usuarios / Sucursales</th>
                                 <th class="py-2 px-2">Estado</th>
-                                <th class="py-2 px-2 text-right">Acción</th>
+                                <th class="py-2 px-2 text-right">Acciones</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-gray-100">
                             @forelse ($companies as $company)
                                 @php
                                     $normalizedRfc = $company->rfc
-                                        ? preg_replace('/[^A-Z0-9]/', '', strtoupper((string) $company->rfc))
+                                        ? preg_replace('/[^A-Z0-9Ñ&]/u', '', mb_strtoupper(trim((string) $company->rfc), 'UTF-8'))
                                         : null;
                                     $rfcCount = $normalizedRfc ? $duplicateRfcs->get($normalizedRfc, 0) : 0;
                                 @endphp
@@ -88,14 +92,21 @@
                                         @endif
                                     </td>
                                     <td class="py-3 px-2 text-right whitespace-nowrap">
-                                        <form method="POST" action="{{ route('superadmin.companies.toggle', $company) }}">
-                                            @csrf
-                                            @method('PATCH')
-                                            <button type="submit"
-                                                class="px-3 py-1 text-xs rounded-md {{ $company->is_active ? 'bg-red-50 text-red-700 hover:bg-red-100' : 'bg-green-50 text-green-700 hover:bg-green-100' }}">
-                                                {{ $company->is_active ? 'Suspender' : 'Activar' }}
-                                            </button>
-                                        </form>
+                                        <div class="inline-flex items-center gap-2">
+                                            <a href="{{ route('superadmin.companies.edit', $company) }}"
+                                               class="px-3 py-1 text-xs rounded-md bg-indigo-50 text-indigo-700 hover:bg-indigo-100 font-medium">
+                                                Editar
+                                            </a>
+
+                                            <form method="POST" action="{{ route('superadmin.companies.toggle', $company) }}" class="inline">
+                                                @csrf
+                                                @method('PATCH')
+                                                <button type="submit"
+                                                    class="px-3 py-1 text-xs rounded-md {{ $company->is_active ? 'bg-red-50 text-red-700 hover:bg-red-100' : 'bg-green-50 text-green-700 hover:bg-green-100' }}">
+                                                    {{ $company->is_active ? 'Suspender' : 'Activar' }}
+                                                </button>
+                                            </form>
+                                        </div>
                                     </td>
                                 </tr>
                             @empty
